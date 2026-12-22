@@ -1,1 +1,44 @@
-# family-calendar
+# Family Chalkboard
+
+Use Node 24, npm, Chromium and curl. From this directory run `npm ci`, then `npm run dev`. Open http://127.0.0.1:4173 on the same machine. The dev command builds once and serves the compiled application. Rebuild with `npm run build` after changes. Use `npm start` for subsequent launches. All fonts and assets are local. Installation needs internet access, daily use works offline.
+
+## Writing
+
+Write inside a date or tap its number for a larger writing surface. Tap **Day** to draw across the entire month, then **Month** to return to individual dates. The sidebar always accepts handwriting. The eraser acts on the current layer. Undo and redo follow drawing order across the session, including other months. The down arrow folds the toolbar. The lower-right button toggles fullscreen.
+
+Use one browser window. The Node server listens on loopback only. Each completed stroke updates a local recovery queue until SQLite confirms the write. Keep the browser profile if a save warning is visible. To back up, close the browser after saves finish, stop the server, then copy board.sqlite and any matching -wal and -shm files together. The default database lives in this directory. Set DB_PATH to choose another location.
+
+## Ubuntu kiosk
+
+After building, stop any manually launched server. Run the following from the project directory in the Ubuntu desktop account, using an installation path without spaces. This creates a user service and a desktop login launcher.
+
+```bash
+mkdir -p ~/.config/systemd/user ~/.config/autostart
+cat > ~/.config/systemd/user/family-board.service <<UNIT
+[Unit]
+Description=Family chalkboard
+[Service]
+WorkingDirectory=$PWD
+ExecStart=$(command -v node) server.mjs
+Restart=on-failure
+RestartSec=3
+[Install]
+WantedBy=default.target
+UNIT
+systemctl --user daemon-reload
+systemctl --user enable --now family-board.service
+cat > ~/.config/autostart/family-board.desktop <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Family Chalkboard
+Exec=$PWD/kiosk.sh
+Terminal=false
+DESKTOP
+./kiosk.sh
+```
+
+Alt+F4 exits Chromium. For unattended startup configure desktop automatic login on a dedicated account and disable automatic suspend and screen blanking in Ubuntu Settings. Select landscape 1920×1080 or 3840×2160 at 100% scaling and map the infrared frame to that display. Verify touch alignment at all four corners.
+
+## Tests
+
+Run `npm run build && npm test` with Google Chrome installed. The tests use port 4198 and temporary SQLite files. They exercise both screen sizes, two touch contacts, date zoom, sidebar and overlay drawing, navigation, undo/redo and server restarts. Physical touch latency and sustained performance require testing on the actual hardware.
