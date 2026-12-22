@@ -4,7 +4,7 @@ Use Node 24, npm, Chromium and curl. From this directory run `npm ci`, then `npm
 
 ## Writing
 
-Write inside a date or tap its number for a larger writing surface. Tap **Day** to draw across the entire month, then **Month** to return to individual dates. The sidebar always accepts handwriting. The eraser acts on the current layer. Undo and redo follow drawing order across the session, including other months. The down arrow folds the toolbar. The lower-right button toggles fullscreen.
+Double-tap anywhere on a date to open its writing surface. Draw there, then tap **Done** to return to the calendar. Each stroke saves automatically. Single taps and drags in Day view leave the grid unchanged. Tap **Day** to draw across the entire month, then **Month** to return to individual dates. The sidebar always accepts handwriting. The eraser acts on the current layer. Undo and redo follow drawing order across the session, including other months. The down arrow folds the toolbar. The lower-right button toggles fullscreen.
 
 Use one browser window. The Node server listens on loopback only. Each completed stroke updates a local recovery queue until SQLite confirms the write. Keep the browser profile if a save warning is visible. To back up, close the browser after saves finish, stop the server, then copy board.sqlite and any matching -wal and -shm files together. The default database lives in this directory. Set DB_PATH to choose another location.
 
@@ -42,3 +42,7 @@ Alt+F4 exits Chromium. For unattended startup configure desktop automatic login 
 ## Tests
 
 Run `npm run build && npm test` with Google Chrome installed. The tests use port 4198 and temporary SQLite files. They exercise both screen sizes, two touch contacts, date zoom, sidebar and overlay drawing, navigation, undo/redo and server restarts. Physical touch latency and sustained performance require testing on the actual hardware.
+
+## Touch troubleshooting
+
+Open http://127.0.0.1:4173/?input in Chromium and drag a finger across Upcoming Dates. This writes to the actual board, so use Undo afterward. The bottom strip counts input events locally. If touchstart and touchmove increase but no ink appears, check that a chalk color is selected and report the counters. If only mouse events appear or nothing changes, test finger scrolling in another Chromium page and check Ubuntu's display mapping. Open the normal URL to hide the counters. In Day mode first double-tap a date and draw in the enlarged editor.

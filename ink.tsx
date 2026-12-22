@@ -85,7 +85,7 @@ export function historyStep(redo = false) {
   save(id);
 }
 const views = new Map<HTMLCanvasElement, string>();
-const active = new Map<number, Edit>();
+const active = new Map<number | string, Edit>();
 function paint(c: HTMLCanvasElement, s: Stroke, start = 0) {
   const ctx = c.getContext("2d")!,
     w = c.width,
@@ -144,13 +144,15 @@ export function Ink({
       views.delete(c);
     };
   }, [id]);
-  function draw(e: React.PointerEvent<HTMLCanvasElement>, first = false) {
-    const c = e.currentTarget,
+  function draw(
+    pointer: number | string,
+    samples: readonly { clientX: number; clientY: number }[],
+    first = false,
+  ) {
+    const c = ref.current!,
       r = c.getBoundingClientRect();
     if (first) {
-      if (e.button !== 0) return;
-      c.setPointerCapture(e.pointerId);
-      active.set(e.pointerId, {
+      active.set(pointer, {
         id,
         stroke: {
           color,
@@ -162,12 +164,11 @@ export function Ink({
         },
       });
     }
-    const edit = active.get(e.pointerId);
+    const edit = active.get(pointer);
     if (!edit || edit.id !== id) return;
     const s = edit.stroke,
       start = Math.max(0, s.points.length - 1);
-    const events = e.nativeEvent.getCoalescedEvents?.() || [];
-    for (const p of events.length ? events : [e]) {
+    for (const p of samples) {
       s.points.push([
         +((p.clientX - r.left) / r.width).toFixed(5),
         +((p.clientY - r.top) / r.height).toFixed(5),
@@ -175,26 +176,68 @@ export function Ink({
     }
     paint(c, s, start);
   }
-  function finish(e: React.PointerEvent) {
-    const edit = active.get(e.pointerId);
-    if (!edit) return;
-    active.delete(e.pointerId);
+  function finish(pointer: number | string) {
+    const edit = active.get(pointer);
+    if (!edit || edit.id !== id) return;
+    active.delete(pointer);
     (layers[edit.id] ??= []).push(edit.stroke);
     past.push(edit);
     future.length = 0;
     refresh(edit.id);
     save(edit.id);
   }
+  // Chromium can emit both event families for one finger. Use only one
+  // stream per contact, keeping Pointer Events for pens and mice.
+  const nativeTouch = "ontouchstart" in window;
+  useLayoutEffect(() => {
+    if (disabled || !nativeTouch) return;
+    const c = ref.current!;
+    function touch(e: TouchEvent) {
+      if (e.cancelable) e.preventDefault();
+      for (const point of Array.from(e.changedTouches)) {
+        if (point.target !== c) continue;
+        const key = "finger:" + point.identifier;
+        if (e.type === "touchend" || e.type === "touchcancel") finish(key);
+        else draw(key, [point], e.type === "touchstart");
+      }
+    }
+    const types = [
+      "touchstart",
+      "touchmove",
+      "touchend",
+      "touchcancel",
+    ] as const;
+    for (const type of types)
+      c.addEventListener(type, touch, { passive: false });
+    return () => {
+      for (const type of types) c.removeEventListener(type, touch);
+    };
+  }, [id, disabled, nativeTouch, color, size, scale]);
+  function pointer(e: React.PointerEvent<HTMLCanvasElement>, first = false) {
+    if (disabled || (nativeTouch && e.pointerType === "touch")) return;
+    if (first) {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      e.preventDefault();
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Some input drivers release capture before the event is delivered.
+      }
+    }
+    const samples = e.nativeEvent.getCoalescedEvents?.();
+    draw(e.pointerId, samples?.length ? samples : [e], first);
+  }
   return (
     <canvas
       ref={ref}
       data-layer={id}
       style={{ pointerEvents: disabled ? "none" : "auto" }}
-      onPointerDown={(e) => draw(e, true)}
-      onPointerMove={(e) => draw(e)}
-      onLostPointerCapture={finish}
-      onPointerUp={finish}
-      onPointerCancel={finish}
+      onContextMenu={(e) => e.preventDefault()}
+      onPointerDown={(e) => pointer(e, true)}
+      onPointerMove={(e) => pointer(e)}
+      onLostPointerCapture={(e) => finish(e.pointerId)}
+      onPointerUp={(e) => finish(e.pointerId)}
+      onPointerCancel={(e) => finish(e.pointerId)}
     />
   );
 }

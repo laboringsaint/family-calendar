@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ChevronLeft,
@@ -11,7 +11,7 @@ import {
   Minimize,
   Layers,
   PenLine,
-  X,
+  Check,
   Phone,
   Star,
 } from "lucide-react";
@@ -73,6 +73,68 @@ function Sprig() {
     </svg>
   );
 }
+function DateButton({
+  date,
+  disabled,
+  open,
+  className,
+}: {
+  date: Date;
+  disabled: boolean;
+  open: () => void;
+  className: string;
+}) {
+  const start = useRef<React.PointerEvent<HTMLButtonElement> | null>(null);
+  const last = useRef<number | null>(null);
+  function reset() {
+    start.current = null;
+    last.current = null;
+  }
+  return (
+    <button
+      disabled={disabled}
+      aria-label={"Edit " + key(date)}
+      title="Double-tap to edit"
+      onPointerDown={(e) => {
+        if (!e.isPrimary || (e.pointerType === "mouse" && e.button !== 0))
+          return reset();
+        if (e.pointerType === "mouse")
+          e.currentTarget.setPointerCapture(e.pointerId);
+        start.current = e;
+      }}
+      onPointerMove={(e) => {
+        const down = start.current;
+        if (
+          down &&
+          Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) >
+            Math.max(14, innerWidth * 0.009)
+        )
+          reset();
+      }}
+      onPointerCancel={reset}
+      onPointerUp={(e) => {
+        const down = start.current;
+        if (
+          !down ||
+          down.pointerId !== e.pointerId ||
+          e.timeStamp - down.timeStamp > 400
+        )
+          return reset();
+        start.current = null;
+        if (last.current !== null && e.timeStamp - last.current < 450) {
+          reset();
+          open();
+        } else last.current = e.timeStamp;
+      }}
+      onClick={(e) => {
+        if (e.detail === 0) open();
+      }}
+    >
+      <span className={className}>{date.getDate()}</span>
+    </button>
+  );
+}
+
 function Board() {
   const [today, setToday] = useState(new Date()),
     [month, setMonth] = useState(today);
@@ -156,10 +218,11 @@ function Board() {
                 id = key(d);
               return (
                 <div className="tile" key={id}>
-                  <Ink id={id} {...ink} disabled={overlay} />
-                  <button
+                  <Ink id={id} {...ink} disabled />
+                  <DateButton
+                    date={d}
                     disabled={overlay}
-                    aria-label={"Enlarge " + id}
+                    open={() => setZoom(d)}
                     className={
                       id === key(today)
                         ? "now"
@@ -167,10 +230,7 @@ function Board() {
                           ? "muted"
                           : ""
                     }
-                    onClick={() => setZoom(d)}
-                  >
-                    {d.getDate()}
-                  </button>
+                  />
                 </div>
               );
             })}
@@ -211,11 +271,8 @@ function Board() {
                 day: "numeric",
                 year: "numeric",
               })}
-              <button
-                aria-label="Close date"
-                onClick={() => setZoom(undefined)}
-              >
-                <X />
+              <button className="done" onClick={() => setZoom(undefined)}>
+                <Check /> Done
               </button>
             </h2>
             <Ink id={key(zoom)} {...ink} scale={2} />
@@ -336,3 +393,34 @@ load()
       </button>,
     ),
   );
+
+if (new URLSearchParams(location.search).has("input")) {
+  const status = document.createElement("output");
+  status.style.cssText =
+    "position:fixed;bottom:0;left:0;z-index:20;background:black;color:white;font:16px monospace;pointer-events:none;padding:6px";
+  document.body.append(status);
+  const counts: Record<string, number> = {};
+  function report(e?: Event) {
+    if (e) {
+      const key =
+        (e instanceof PointerEvent ? e.pointerType + " " : "") + e.type;
+      counts[key] = (counts[key] || 0) + 1;
+    }
+    status.textContent =
+      "Touch capacity " +
+      navigator.maxTouchPoints +
+      " | " +
+      Object.entries(counts)
+        .map(([name, n]) => name + " " + n)
+        .join(" · ");
+  }
+  report();
+  for (const type of [
+    "pointerdown",
+    "pointercancel",
+    "touchstart",
+    "touchmove",
+    "touchcancel",
+  ])
+    window.addEventListener(type, report, { capture: true, passive: true });
+}

@@ -131,6 +131,19 @@ h1 span {
 }
 .tile button {
   position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+.tile button:hover:enabled {
+  background: transparent;
+}
+.tile span {
+  pointer-events: none;
+  width: 2.8vw;
+  height: 2.8vw;
+  position: absolute;
   right: 0.15vw;
   top: 0.12vw;
   font: 600 2.25vw/1 Caveat;
@@ -291,4 +304,13 @@ small {
   bottom: 102%;
   width: 100%;
   justify-content: space-between;
+}
+
+.done {
+  border: var(--line);
+  border-radius: 2vw;
+  color: #98dfc1;
+  font-size: 2vw;
+  padding: 0 1.2vw;
+  height: 3.3vw;
 }

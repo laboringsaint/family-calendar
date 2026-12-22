@@ -25,7 +25,7 @@ try {
     });
     page.setDefaultTimeout(4000);
     await page.clock.setFixedTime(new Date(2026, 11, 21));
-    await page.goto(url);
+    await page.goto(url + "?input");
     const click = (name) =>
       page.getByRole("button", { name, exact: true }).click();
     await page.waitForSelector(".now");
@@ -48,9 +48,23 @@ try {
     };
     const data = async () => await (await fetch(url + "/api")).json();
     const count = (await data())[id]?.length || 0;
-    await click("Enlarge " + id);
+    const tile = page.getByRole("button", { name: "Edit " + id });
+    await draw(".tile:has(.now)");
+    await tile.tap();
+    assert.equal(await page.locator(".detail").count(), 0);
+    await tile.tap();
+    await page.waitForSelector(".detail");
+    assert.equal((await data())[id]?.length || 0, count);
     await draw(".detail canvas");
-    await click("Close date");
+    await click("Done");
+    assert.ok(
+      await page.locator(".tile:has(.now) canvas").evaluate((c) =>
+        c
+          .getContext("2d")
+          .getImageData(0, 0, c.width, c.height)
+          .data.some((v) => v),
+      ),
+    );
     await click("Undo");
     await click("Redo");
     await click("Month overlay");
@@ -59,9 +73,8 @@ try {
     await draw("[data-layer=upcoming]");
     await draw("[data-layer=emergency]");
     const session = await page.context().newCDPSession(page);
-    const { x, y } = await page
-      .locator('[data-layer="' + id + '"]')
-      .boundingBox();
+    await tile.dblclick();
+    const { x, y } = await page.locator(".detail canvas").boundingBox();
     for (const type of ["touchStart", "touchMove", "touchEnd"]) {
       await session.send("Input.dispatchTouchEvent", {
         type,
@@ -75,6 +88,8 @@ try {
               })),
       });
     }
+    assert.match(await page.locator("output").innerText(), /touchmove/);
+    await click("Done");
     await click("Next month");
     assert.match(await page.locator("h1").innerText(), /January/);
     await click("Today");
@@ -83,6 +98,10 @@ try {
     );
     const before = await data();
     assert.equal(before[id].length, count + 3);
+    for (const stroke of before[id].slice(-2)) {
+      assert.ok(stroke.points.length >= 2);
+      assert.ok(stroke.points.at(-1)[1] > stroke.points[0][1]);
+    }
     for (const k of ["month-2026-12", "upcoming", "emergency"])
       assert.ok(before[k].length);
     await page.close();
