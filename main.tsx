@@ -76,86 +76,79 @@ function Sprig() {
 function DateButton({
   date,
   disabled,
+  selected,
+  select,
   open,
   className,
 }: {
   date: Date;
   disabled: boolean;
+  selected: boolean;
+  select: () => void;
   open: () => void;
   className: string;
 }) {
-  type Contact = { clientX: number; clientY: number };
-  const start = useRef<{
-    source: string;
-    x: number;
-    y: number;
-    time: number;
-  } | null>(null);
-  const last = useRef<number | null>(null);
-  function reset() {
-    start.current = null;
-    last.current = null;
+  // A single contact can generate pointerup, touchend and then click.
+  // Consume it once, but also accept devices delivering only button clicks.
+  const contact = useRef<{ x: number; y: number } | null>(null);
+  const skipClick = useRef(false);
+  function begin(p: { clientX: number; clientY: number }) {
+    contact.current = { x: p.clientX, y: p.clientY };
+    skipClick.current = false;
   }
-  function begin(source: string, p: Contact, time: number) {
-    start.current = { source, x: p.clientX, y: p.clientY, time };
+  function cancel() {
+    contact.current = null;
+    skipClick.current = true;
   }
-  function check(source: string, p: Contact, time: number, end = false) {
-    const down = start.current;
-    if (!down || down.source !== source) return;
+  function move(p: { clientX: number; clientY: number }) {
+    const down = contact.current;
     if (
-      time - down.time > 600 ||
+      down &&
       Math.hypot(p.clientX - down.x, p.clientY - down.y) >
         Math.max(24, innerWidth * 0.014)
     )
-      return reset();
-    if (!end) return;
-    start.current = null;
-    if (last.current !== null && down.time - last.current <= 650) {
-      reset();
-      open();
-    } else last.current = time;
+      cancel();
+  }
+  function release(p: { clientX: number; clientY: number }) {
+    move(p);
+    if (!contact.current) return;
+    cancel();
+    if (!disabled) select();
   }
   return (
     <button
       disabled={disabled}
       aria-label={"Edit " + key(date)}
-      title="Double-tap to edit"
+      aria-pressed={selected}
+      title="Tap twice to edit"
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={(e) => {
         if (!e.isPrimary || (e.pointerType === "mouse" && e.button !== 0))
-          return reset();
-        if (e.pointerType === "mouse")
-          e.currentTarget.setPointerCapture(e.pointerId);
-        begin("pointer:" + e.pointerId, e, e.timeStamp);
+          return cancel();
+        begin(e);
       }}
-      onPointerMove={(e) => check("pointer:" + e.pointerId, e, e.timeStamp)}
-      onPointerUp={(e) => check("pointer:" + e.pointerId, e, e.timeStamp, true)}
-      onPointerCancel={(e) => {
-        if (start.current?.source === "pointer:" + e.pointerId) reset();
-      }}
-      // A native touchstart takes over the matching pointer gesture so
-      // the two event streams cannot count one finger tap twice.
-      onTouchStart={(e) => {
-        if (e.touches.length !== 1) return reset();
-        const p = e.touches[0];
-        begin("touch:" + p.identifier, p, e.timeStamp);
-      }}
-      onTouchMove={(e) => {
-        if (e.touches.length !== 1) return reset();
-        const p = e.touches[0];
-        check("touch:" + p.identifier, p, e.timeStamp);
-      }}
+      onPointerMove={move}
+      onPointerUp={release}
+      onPointerCancel={cancel}
+      onTouchStart={(e) =>
+        e.touches.length === 1 ? begin(e.touches[0]) : cancel()
+      }
+      onTouchMove={(e) =>
+        e.touches.length === 1 ? move(e.touches[0]) : cancel()
+      }
       onTouchEnd={(e) => {
-        if (e.touches.length || e.changedTouches.length !== 1) return reset();
-        const p = e.changedTouches[0];
-        check("touch:" + p.identifier, p, e.timeStamp, true);
+        if (e.touches.length || e.changedTouches.length !== 1) return cancel();
+        release(e.changedTouches[0]);
       }}
-      onTouchCancel={reset}
+      onTouchCancel={cancel}
       onClick={(e) => {
         if (e.detail === 0) open();
+        else if (!skipClick.current) select();
+        skipClick.current = false;
       }}
     >
       <span className={className}>{date.getDate()}</span>
+      {selected && <strong>Tap to edit</strong>}
     </button>
   );
 }
@@ -169,6 +162,8 @@ function Board() {
   const [color, setColor] = useState(colors[0]),
     [size, setSize] = useState(4),
     [full, setFull] = useState(false);
+  const [selected, setSelected] = useState<string>();
+  useEffect(() => setSelected(undefined), [month, overlay, zoom]);
   const state = useBoard();
   useEffect(() => {
     const timer = setInterval(() => {
@@ -247,6 +242,10 @@ function Board() {
                   <DateButton
                     date={d}
                     disabled={overlay}
+                    selected={selected === id}
+                    select={() =>
+                      selected === id ? setZoom(d) : setSelected(id)
+                    }
                     open={() => setZoom(d)}
                     className={
                       id === key(today)

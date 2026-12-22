@@ -49,6 +49,15 @@ try {
     const data = async () => await (await fetch(url + "/api")).json();
     const count = (await data())[id]?.length || 0;
     const tile = page.getByRole("button", { name: "Edit " + id });
+    // Click-only devices and changing selection without opening another date.
+    const clickOnly = (button) => button.dispatchEvent("click", { detail: 1 });
+    await clickOnly(tile);
+    await tile.getByText("Tap to edit").waitFor();
+    await clickOnly(page.getByRole("button", { name: "Edit 2026-12-22" }));
+    assert.equal(await tile.getAttribute("aria-pressed"), "false");
+    await clickOnly(tile);
+    await clickOnly(tile);
+    await click("Done");
     // Native touch events alone, with finger drift and a slower second tap.
     const fingerTap = async (distance) =>
       tile.evaluate((button, dx) => {
@@ -70,13 +79,15 @@ try {
         }
       }, distance);
     await fingerTap(90);
+    assert.equal(await tile.getAttribute("aria-pressed"), "false");
     await fingerTap(17);
     assert.equal(await page.locator(".detail").count(), 0);
-    await page.waitForTimeout(480);
+    await page.waitForTimeout(900);
     await fingerTap(12);
     await click("Done");
     await draw(".tile:has(.now)");
     await tile.tap();
+    await tile.getByText("Tap to edit").waitFor();
     assert.equal(await page.locator(".detail").count(), 0);
     await tile.tap();
     await page.waitForSelector(".detail");

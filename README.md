@@ -4,7 +4,7 @@ Use Node 24, npm, Chromium and curl. From this directory run `npm ci`, then `npm
 
 ## Writing
 
-Double-tap anywhere on a date to open its writing surface. Draw there, then tap **Done** to return to the calendar. Each stroke saves automatically. Single taps and drags in Day view leave the grid unchanged. Tap **Day** to draw across the entire month, then **Month** to return to individual dates. The sidebar always accepts handwriting. The eraser acts on the current layer. Undo and redo follow drawing order across the session, including other months. The down arrow folds the toolbar. The lower-right button toggles fullscreen.
+In Day mode, tap anywhere on a date twice to open its writing surface. The first tap highlights the tile with “Tap to edit”. Tap it again at your own pace, or tap a different date to change the selection. Draw there, then tap **Done** to return to the calendar. Each stroke saves automatically. Single taps and drags in Day view leave the grid unchanged. Tap **Day** to draw across the entire month, then **Month** to return to individual dates. The sidebar always accepts handwriting. The eraser acts on the current layer. Undo and redo follow drawing order across the session, including other months. The down arrow folds the toolbar. The lower-right button toggles fullscreen.
 
 Use one browser window. The Node server listens on loopback only. Each completed stroke updates a local recovery queue until SQLite confirms the write. Keep the browser profile if a save warning is visible. To back up, close the browser after saves finish, stop the server, then copy board.sqlite and any matching -wal and -shm files together. The default database lives in this directory. Set DB_PATH to choose another location.
 
