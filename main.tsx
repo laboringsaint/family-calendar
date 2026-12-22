@@ -84,48 +84,73 @@ function DateButton({
   open: () => void;
   className: string;
 }) {
-  const start = useRef<React.PointerEvent<HTMLButtonElement> | null>(null);
+  type Contact = { clientX: number; clientY: number };
+  const start = useRef<{
+    source: string;
+    x: number;
+    y: number;
+    time: number;
+  } | null>(null);
   const last = useRef<number | null>(null);
   function reset() {
     start.current = null;
     last.current = null;
+  }
+  function begin(source: string, p: Contact, time: number) {
+    start.current = { source, x: p.clientX, y: p.clientY, time };
+  }
+  function check(source: string, p: Contact, time: number, end = false) {
+    const down = start.current;
+    if (!down || down.source !== source) return;
+    if (
+      time - down.time > 600 ||
+      Math.hypot(p.clientX - down.x, p.clientY - down.y) >
+        Math.max(24, innerWidth * 0.014)
+    )
+      return reset();
+    if (!end) return;
+    start.current = null;
+    if (last.current !== null && down.time - last.current <= 650) {
+      reset();
+      open();
+    } else last.current = time;
   }
   return (
     <button
       disabled={disabled}
       aria-label={"Edit " + key(date)}
       title="Double-tap to edit"
+      onContextMenu={(e) => e.preventDefault()}
       onPointerDown={(e) => {
         if (!e.isPrimary || (e.pointerType === "mouse" && e.button !== 0))
           return reset();
         if (e.pointerType === "mouse")
           e.currentTarget.setPointerCapture(e.pointerId);
-        start.current = e;
+        begin("pointer:" + e.pointerId, e, e.timeStamp);
       }}
-      onPointerMove={(e) => {
-        const down = start.current;
-        if (
-          down &&
-          Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) >
-            Math.max(14, innerWidth * 0.009)
-        )
-          reset();
+      onPointerMove={(e) => check("pointer:" + e.pointerId, e, e.timeStamp)}
+      onPointerUp={(e) => check("pointer:" + e.pointerId, e, e.timeStamp, true)}
+      onPointerCancel={(e) => {
+        if (start.current?.source === "pointer:" + e.pointerId) reset();
       }}
-      onPointerCancel={reset}
-      onPointerUp={(e) => {
-        const down = start.current;
-        if (
-          !down ||
-          down.pointerId !== e.pointerId ||
-          e.timeStamp - down.timeStamp > 400
-        )
-          return reset();
-        start.current = null;
-        if (last.current !== null && e.timeStamp - last.current < 450) {
-          reset();
-          open();
-        } else last.current = e.timeStamp;
+      // A native touchstart takes over the matching pointer gesture so
+      // the two event streams cannot count one finger tap twice.
+      onTouchStart={(e) => {
+        if (e.touches.length !== 1) return reset();
+        const p = e.touches[0];
+        begin("touch:" + p.identifier, p, e.timeStamp);
       }}
+      onTouchMove={(e) => {
+        if (e.touches.length !== 1) return reset();
+        const p = e.touches[0];
+        check("touch:" + p.identifier, p, e.timeStamp);
+      }}
+      onTouchEnd={(e) => {
+        if (e.touches.length || e.changedTouches.length !== 1) return reset();
+        const p = e.changedTouches[0];
+        check("touch:" + p.identifier, p, e.timeStamp, true);
+      }}
+      onTouchCancel={reset}
       onClick={(e) => {
         if (e.detail === 0) open();
       }}
@@ -402,6 +427,13 @@ if (new URLSearchParams(location.search).has("input")) {
   const counts: Record<string, number> = {};
   function report(e?: Event) {
     if (e) {
+      if (
+        e instanceof PointerEvent &&
+        e.type === "pointermove" &&
+        !e.buttons &&
+        e.pointerType === "mouse"
+      )
+        return;
       const key =
         (e instanceof PointerEvent ? e.pointerType + " " : "") + e.type;
       counts[key] = (counts[key] || 0) + 1;
@@ -417,6 +449,8 @@ if (new URLSearchParams(location.search).has("input")) {
   report();
   for (const type of [
     "pointerdown",
+    "pointermove",
+    "pointerup",
     "pointercancel",
     "touchstart",
     "touchmove",

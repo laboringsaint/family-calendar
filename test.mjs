@@ -49,12 +49,61 @@ try {
     const data = async () => await (await fetch(url + "/api")).json();
     const count = (await data())[id]?.length || 0;
     const tile = page.getByRole("button", { name: "Edit " + id });
+    // Native touch events alone, with finger drift and a slower second tap.
+    const fingerTap = async (distance) =>
+      tile.evaluate((button, dx) => {
+        const r = button.getBoundingClientRect();
+        for (const type of ["touchstart", "touchmove", "touchend"]) {
+          const point = new Touch({
+            identifier: 9,
+            target: button,
+            clientX: r.left + 40 + (type === "touchstart" ? 0 : dx),
+            clientY: r.top + 48,
+          });
+          button.dispatchEvent(
+            new TouchEvent(type, {
+              bubbles: true,
+              touches: type === "touchend" ? [] : [point],
+              changedTouches: [point],
+            }),
+          );
+        }
+      }, distance);
+    await fingerTap(90);
+    await fingerTap(17);
+    assert.equal(await page.locator(".detail").count(), 0);
+    await page.waitForTimeout(480);
+    await fingerTap(12);
+    await click("Done");
     await draw(".tile:has(.now)");
     await tile.tap();
     assert.equal(await page.locator(".detail").count(), 0);
     await tile.tap();
     await page.waitForSelector(".detail");
     assert.equal((await data())[id]?.length || 0, count);
+    // A browser can expose Touch Events but only send touch pointers.
+    await page.locator(".detail canvas").evaluate((c) => {
+      const r = c.getBoundingClientRect();
+      for (const [index, type] of [
+        "pointerdown",
+        "pointermove",
+        "pointerup",
+      ].entries()) {
+        c.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            pointerId: 72,
+            pointerType: "touch",
+            clientX: r.left + 90,
+            clientY: r.top + 50 + index * 20,
+          }),
+        );
+      }
+    });
+    await page.waitForFunction(
+      () => !Object.keys(localStorage).some((k) => k.startsWith("pending:")),
+    );
+    assert.equal((await data())[id].at(-1).points.length, 2);
     await draw(".detail canvas");
     await click("Done");
     assert.ok(
@@ -97,7 +146,7 @@ try {
       () => !Object.keys(localStorage).some((k) => k.startsWith("pending:")),
     );
     const before = await data();
-    assert.equal(before[id].length, count + 3);
+    assert.equal(before[id].length, count + 4);
     for (const stroke of before[id].slice(-2)) {
       assert.ok(stroke.points.length >= 2);
       assert.ok(stroke.points.at(-1)[1] > stroke.points[0][1]);

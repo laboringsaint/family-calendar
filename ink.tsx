@@ -188,12 +188,19 @@ export function Ink({
   }
   // Chromium can emit both event families for one finger. Use only one
   // stream per contact, keeping Pointer Events for pens and mice.
-  const nativeTouch = "ontouchstart" in window;
+  // Detect the stream actually delivered, not advertised browser support.
+  const fingers = useRef(new Set<number>());
+  function endPointer(e: React.PointerEvent<HTMLCanvasElement>) {
+    fingers.current.delete(e.pointerId);
+    finish(e.pointerId);
+  }
   useLayoutEffect(() => {
-    if (disabled || !nativeTouch) return;
+    if (disabled) return;
     const c = ref.current!;
     function touch(e: TouchEvent) {
       if (e.cancelable) e.preventDefault();
+      // Chromium dispatches pointerdown before its matching touchstart.
+      if (e.type === "touchstart" && fingers.current.size) return;
       for (const point of Array.from(e.changedTouches)) {
         if (point.target !== c) continue;
         const key = "finger:" + point.identifier;
@@ -212,11 +219,12 @@ export function Ink({
     return () => {
       for (const type of types) c.removeEventListener(type, touch);
     };
-  }, [id, disabled, nativeTouch, color, size, scale]);
+  }, [id, disabled, color, size, scale]);
   function pointer(e: React.PointerEvent<HTMLCanvasElement>, first = false) {
-    if (disabled || (nativeTouch && e.pointerType === "touch")) return;
+    if (disabled) return;
     if (first) {
       if (e.pointerType === "mouse" && e.button !== 0) return;
+      if (e.pointerType === "touch") fingers.current.add(e.pointerId);
       e.preventDefault();
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -235,9 +243,9 @@ export function Ink({
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={(e) => pointer(e, true)}
       onPointerMove={(e) => pointer(e)}
-      onLostPointerCapture={(e) => finish(e.pointerId)}
-      onPointerUp={(e) => finish(e.pointerId)}
-      onPointerCancel={(e) => finish(e.pointerId)}
+      onLostPointerCapture={endPointer}
+      onPointerUp={endPointer}
+      onPointerCancel={endPointer}
     />
   );
 }
