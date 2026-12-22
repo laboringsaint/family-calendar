@@ -1,3 +1,5 @@
+import { Stickers } from "./Stickers";
+import { Flourish, ThemePicker, currentTheme } from "./themes";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -36,42 +38,6 @@ function key(d: Date) {
     String(d.getMonth() + 1).padStart(2, "0"),
     String(d.getDate()).padStart(2, "0"),
   ].join("-");
-}
-function Sprig() {
-  return (
-    <svg
-      className="sprig"
-      viewBox="0 0 145 75"
-      fill="none"
-      strokeLinecap="round"
-      strokeWidth="2"
-    >
-      <g stroke="#93c9ae" transform="rotate(12 70 37)">
-        <path d="M21 42Q64 23 122 46" />
-        {[36, 54, 73, 92].map((x, i) => (
-          <g
-            key={x}
-            transform={`translate(${x} ${34 + Math.abs(i - 1) * 2}) rotate(${i * 8 - 9})`}
-          >
-            <path
-              d="M0 0Q-16 -2 -23 -17Q-8 -16 0 0L-17 -13M5 0Q-8 0 -16 19Q0 16 5 0L-10 14"
-              fill="#79c6a533"
-            />
-          </g>
-        ))}
-      </g>
-      <g fill="#f89080">
-        {[
-          [108, 38],
-          [119, 34],
-          [116, 46],
-        ].map(([x, y]) => (
-          <circle key={x} cx={x} cy={y} r="5" />
-        ))}
-      </g>
-      <path stroke="#ffdb74" d="M8 42v12m-6 -6h12M137 16v8m-4 -4h8" />
-    </svg>
-  );
 }
 function TileButton({
   date,
@@ -199,10 +165,17 @@ function Board() {
     Math.ceil((offset + new Date(y, m + 1, 0).getDate()) / 7),
   );
   const ink = { color, size };
-  const dateStyle = (d: Date) =>
-    key(d) === key(today) ? "now" : d.getMonth() !== m ? "muted" : "";
+  const [theme, setTheme] = useState(currentTheme);
+  const party = theme === "Kyla’s Bash";
+  const dateStyle = (d: Date) => {
+    const style =
+      key(d) === key(today) ? "now" : d.getMonth() !== m ? "muted" : "";
+    return party && d.getMonth() === 5 && d.getDate() === 15
+      ? style + " birthday"
+      : style;
+  };
   return (
-    <>
+    <div className="board" data-theme={theme}>
       <main inert={!!zoom}>
         <section>
           <header>
@@ -224,11 +197,17 @@ function Board() {
               </button>
             </nav>
             <h1>
-              <Sprig />
-              {month.toLocaleString("en-US", { month: "long" })}{" "}
-              <span>{y}</span>
-              <Sprig />
+              <Flourish theme={theme} />
+              <div>
+                {party && (
+                  <div className="party-title">Kyla’s Birthday Bash!</div>
+                )}
+                {month.toLocaleString("en-US", { month: "long" })}{" "}
+                <span>{y}</span>
+              </div>
+              <Flourish theme={theme} right />
             </h1>
+            <ThemePicker theme={theme} choose={setTheme} />
           </header>
           <div className="week">
             {"Sunday Monday Tuesday Wednesday Thursday Friday Saturday"
@@ -348,6 +327,12 @@ function Board() {
           </div>
         </div>
       )}
+      <Stickers
+        key={key(month).slice(0, 7)}
+        month={key(month).slice(0, 7)}
+        hidden={!!zoom}
+        overlay={overlay}
+      />
       <footer>
         {open ? (
           <div className="tools">
@@ -439,7 +424,7 @@ function Board() {
           {full ? <Minimize /> : <Maximize />}
         </button>
       </footer>
-    </>
+    </div>
   );
 }
 const texture = document.createElement("canvas");

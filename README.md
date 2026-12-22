@@ -8,6 +8,14 @@ In Day mode, tap anywhere on a date twice to open its writing surface. The first
 
 Use one browser window. The Node server listens on loopback only. Each completed stroke updates a local recovery queue until SQLite confirms the write. Keep the browser profile if a save warning is visible. To back up, close the browser after saves finish, stop the server, then copy board.sqlite and any matching -wal and -shm files together. The default database lives in this directory. Set DB_PATH to choose another location.
 
+## Themes and stickers
+
+Use **Theme** beside the month name to change the whole board. The browser remembers the selection across all months.
+
+Open **Stickers** at the bottom left and choose a category. Drag a sticker directly onto the board, or tap it once and then tap its destination. The tray hides while dragging. The calendar controls and footer stay clear. In Day mode, drag a placed sticker to move it or drop it on **Drop to remove**. In Month drawing mode, ink can pass over stickers without moving them.
+
+The board saves sticker positions separately for each displayed month in SQLite. A sticker on a sidebar line or adjacent-month date belongs to the displayed month. Changing themes leaves all placements intact. The animations respect the browser's reduced-motion setting.
+
 ## Ubuntu kiosk
 
 After building, stop any manually launched server. Run the following from the project directory in the Ubuntu desktop account, using an installation path without spaces. This creates a user service and a desktop login launcher.

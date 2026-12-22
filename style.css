@@ -100,7 +100,7 @@ h1 {
   transform: rotate(-1deg);
 }
 h1 span {
-  color: #ffda80;
+  color: var(--accent);
   font-size: 4.45vw;
 }
 .sprig {
@@ -111,7 +111,7 @@ h1 span {
   transform: scaleX(-1);
 }
 .week {
-  color: #f8da91;
+  color: var(--days, var(--accent));
   font: 2vw/1 "Caveat Brush";
   padding-bottom: 0.6vh;
 }
@@ -165,7 +165,7 @@ h1 span {
   content: "";
   position: absolute;
   inset: 1.94cqw -0.19cqw;
-  border: 1.26cqw solid #ff9483;
+  border: 1.26cqw solid var(--today, #ff9483);
   border-radius: 54% 47% 50% 46%;
   transform: rotate(-10deg);
 }
@@ -192,11 +192,11 @@ aside {
 article {
   display: flex;
   flex-direction: column;
-  color: #98dfc1;
+  color: var(--upcoming, #98dfc1);
   padding-top: 2vh;
 }
 article + article {
-  color: #ff998b;
+  color: var(--emergency, #ff998b);
   padding-top: 2.8vh;
 }
 h2 {
@@ -358,4 +358,183 @@ small {
   width: 88vw;
   height: auto;
   margin-top: 0;
+}
+
+[data-theme="Classic"] {
+  --accent: #ffda80;
+  --days: #f8da91;
+  --surface: #262a29;
+  --edge: #151918;
+}
+[data-theme="Spring"] {
+  --accent: #ffb7d6;
+  --upcoming: #b5e69f;
+  --emergency: #ffb7c2;
+  --today: #ffadce;
+  --surface: #26332b;
+  --edge: #121e1b;
+}
+[data-theme="Summer"] {
+  --accent: #ffda72;
+  --upcoming: #77e6dc;
+  --emergency: #ffac80;
+  --today: #ffb373;
+  --surface: #22343a;
+  --edge: #0c1d23;
+}
+[data-theme="Autumn"] {
+  --accent: #ffb575;
+  --upcoming: #efcf84;
+  --emergency: #ff9780;
+  --today: #ff995c;
+  --surface: #352a25;
+  --edge: #201915;
+}
+[data-theme="Winter"] {
+  --accent: #a6dcff;
+  --upcoming: #a2e9ea;
+  --emergency: #e4beff;
+  --today: #bba9ff;
+  --surface: #283043;
+  --edge: #131926;
+}
+.board,
+.choices button {
+  background:
+    radial-gradient(ellipse at 40% 30%, var(--surface), transparent 75%),
+    var(--edge);
+}
+.theme-toggle {
+  position: absolute;
+  right: 0;
+  border-radius: 2vw;
+  padding: 0 0.8vw;
+  font-size: 1.45vw;
+  color: var(--accent);
+}
+.themes {
+  padding: 0;
+  color: #faf7e8;
+  background: #222624;
+  border: var(--line);
+  border-radius: 1.6vw;
+}
+.themes::backdrop {
+  background: #070908ac;
+}
+.themes > div {
+  padding: 1vw 2vw 2.2vw;
+}
+.themes h2 {
+  margin-bottom: 1vw;
+  font-size: 3.1vw;
+}
+.close-theme {
+  position: absolute;
+  top: 1vw;
+  right: 1vw;
+}
+.choices {
+  display: flex;
+  gap: 1vw;
+}
+.choices button {
+  position: relative;
+  flex-direction: column;
+  width: 12vw;
+  height: 10vw;
+  font: 600 2.2vw Caveat;
+  color: var(--accent);
+  border: 0.12vw solid #ffffff36;
+  border-radius: 1vw;
+}
+.choices button:hover:enabled,
+.choices button[aria-pressed="true"] {
+  background-color: var(--surface);
+  border-color: var(--accent);
+}
+.choices button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--accent);
+}
+.choices .sprig {
+  width: 9vw;
+  height: 5vw;
+}
+.choices svg:not(.sprig) {
+  position: absolute;
+  top: 0.45vw;
+  right: 0.45vw;
+  width: 1.25vw;
+}
+
+[data-theme="Christmas"] {
+  --accent: #ffda81;
+  --days: #ffaaa1;
+  --today: #ff676d;
+  --upcoming: #96e0ab;
+  --emergency: #ff9189;
+  --surface: #203830;
+  --edge: #0b211e;
+}
+[data-theme="Kyla’s Bash"] {
+  --accent: #ff9bd5;
+  --today: #ffe275;
+  --upcoming: #80ece1;
+  --emergency: #ffaece;
+  --surface: #392342;
+  --edge: #1e142c;
+}
+[data-theme="Kyla’s Bash"] h1 {
+  font-size: 3.7vw;
+  text-align: center;
+}
+[data-theme="Kyla’s Bash"] h1 span {
+  font-size: 3.3vw;
+  color: #ffde7c;
+}
+.party-title {
+  color: #ff9bd5;
+  font-size: 2.55vw;
+  line-height: 0.9;
+}
+[data-theme="Kyla’s Bash"] h1 .sprig,
+[data-theme="Christmas"] h1 .sprig {
+  width: 10vw;
+  height: 5.4vw;
+}
+[data-theme="Kyla’s Bash"] .week div:nth-child(3n + 2) {
+  color: #80ece1;
+}
+[data-theme="Kyla’s Bash"] .week div:nth-child(3n) {
+  color: #ffdf80;
+}
+.day-number.birthday {
+  color: #ffdf80;
+}
+.birthday:before {
+  inset: auto;
+  border: 0;
+  border-radius: 0;
+  content: "";
+  position: absolute;
+  width: 21cqw;
+  height: 15cqw;
+  right: 106%;
+  top: 15%;
+  background: #ffdc73;
+  clip-path: polygon(
+    0 5%,
+    31% 46%,
+    50% 0,
+    69% 46%,
+    100% 5%,
+    85% 80%,
+    15% 80%,
+    15% 90%,
+    85% 90%,
+    85% 100%,
+    15% 100%
+  );
+  transform: rotate(-10deg);
 }

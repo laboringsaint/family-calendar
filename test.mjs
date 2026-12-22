@@ -1,3 +1,4 @@
+import { checkStickers } from "./sticker-check.mjs";
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -46,8 +47,39 @@ try {
     await page.waitForSelector(".now");
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: "/tmp/board" + width + ".png" });
+    const board = page.locator(".board");
+    assert.equal(await board.getAttribute("data-theme"), "Classic");
+    for (const theme of ["Spring", "Summer", "Autumn", "Winter"]) {
+      await page.getByRole("button", { name: "Choose theme" }).tap();
+      if (theme === "Spring" && width === 1920)
+        await page.screenshot({ path: "/tmp/theme-picker.png" });
+      await page.getByRole("button", { name: theme, exact: true }).tap();
+      assert.equal(await board.getAttribute("data-theme"), theme);
+    }
+    await click("Next month");
+    assert.equal(await board.getAttribute("data-theme"), "Winter");
+    await page.reload();
+    await page.waitForSelector(".now");
+    assert.equal(await board.getAttribute("data-theme"), "Winter");
+    if (width === 1920)
+      await page.screenshot({ path: "/tmp/winter-board.png" });
+    await click("Choose theme");
+    await click("Christmas");
+    if (width === 1920) await page.screenshot({ path: "/tmp/xmas.png" });
+    await click("Choose theme");
+    await click("Kyla’s Bash");
+    for (let i = 0; i < 6; i++) await click("Next month");
+    assert.match(await page.locator("h1").innerText(), /June 2027/);
+    assert.equal(await page.locator(".birthday").innerText(), "15");
+    if (width === 1920) await page.screenshot({ path: "/tmp/june.png" });
+    await click("Today");
+    assert.equal(await page.locator(".birthday").count(), 0);
+    await click("Choose theme");
+    await click("Classic");
+    assert.equal(await board.getAttribute("data-theme"), "Classic");
     assert.equal(await page.locator(".tile").count(), 35);
     assert.equal(await page.locator(".tile button").first().innerText(), "29");
+    await checkStickers(page, width);
     const id = "2026-12-21";
     const draw = async (selector) => {
       const {

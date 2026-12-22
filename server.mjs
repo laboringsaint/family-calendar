@@ -7,12 +7,62 @@ const db = new DatabaseSync(process.env.DB_PATH || "board.sqlite");
 db.exec(
   "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS layers(id TEXT PRIMARY KEY, strokes TEXT NOT NULL)",
 );
+db.exec(
+  "CREATE TABLE IF NOT EXISTS stickers(month TEXT PRIMARY KEY, placements TEXT NOT NULL)",
+);
+const getStickers = db.prepare("SELECT placements FROM stickers WHERE month=?");
+const putStickers = db.prepare(
+  "INSERT INTO stickers(month,placements) VALUES(?,?) ON CONFLICT(month) DO UPDATE SET placements=excluded.placements",
+);
 const handleCalendar = calendarApi(db);
 const put = db.prepare("INSERT OR REPLACE INTO layers VALUES (?,?)");
 createServer(async (req, res) => {
   try {
     const path = req.url.split("?")[0];
-    if (path.startsWith("/api/calendar/")) return await handleCalendar(req, res);
+    const stickers = /^\/api\/board\/stickers\/(\d{4}-(?:0[1-9]|1[0-2]))$/.exec(
+      path,
+    );
+    if (stickers) {
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Content-Type", "application/json");
+      if (req.method === "GET")
+        return res.end(getStickers.get(stickers[1])?.placements ?? "[]");
+      if (
+        req.method !== "PUT" ||
+        req.headers["content-type"] !== "application/json"
+      )
+        return res.writeHead(405).end();
+      const chunks = [];
+      let bytes = 0;
+      for await (const chunk of req) {
+        bytes += chunk.length;
+        if (bytes > 1024 * 1024) return res.writeHead(413).end();
+        chunks.push(chunk);
+      }
+      let entries;
+      try {
+        entries = JSON.parse(Buffer.concat(chunks).toString());
+      } catch {
+        return res.writeHead(400).end();
+      }
+      if (
+        !Array.isArray(entries) ||
+        !entries.every(
+          (s) =>
+            s &&
+            typeof s.id === "string" &&
+            typeof s.name === "string" &&
+            s.name.length <= 64 &&
+            [s.x, s.y].every((v) => Number.isFinite(v) && v >= 0 && v <= 1),
+        ) ||
+        new Set(entries.map((s) => s.id)).size !== entries.length
+      )
+        return res.writeHead(400).end();
+      putStickers.run(stickers[1], JSON.stringify(entries));
+      return res.writeHead(204).end();
+    }
+    if (path.startsWith("/api/calendar/"))
+      return await handleCalendar(req, res);
     if (path === "/api" && req.method === "GET") {
       res.setHeader("Cache-Control", "no-store");
       return res.end(
