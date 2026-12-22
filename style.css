@@ -139,17 +139,22 @@ h1 span {
 .tile button:hover:enabled {
   background: transparent;
 }
-.tile span {
+.tile button,
+.detail {
+  container-type: inline-size;
+}
+.day-number {
+  text-align: center;
   pointer-events: none;
-  width: 2.8vw;
-  height: 2.8vw;
+  width: 27.16cqw;
+  height: 27.16cqw;
   position: absolute;
-  right: 0.15vw;
-  top: 0.12vw;
-  font: 600 2.25vw/1 Caveat;
+  right: 1.45cqw;
+  top: 1.16cqw;
+  font: 600 21.82cqw/1 Caveat;
   transform: rotate(-5deg);
 }
-.tile .muted {
+.day-number.muted {
   color: #ffffff57;
 }
 .tile button:disabled {
@@ -159,15 +164,15 @@ h1 span {
 .now:after {
   content: "";
   position: absolute;
-  inset: 0.2vw -0.02vw;
-  border: 0.13vw solid #ff9483;
+  inset: 1.94cqw -0.19cqw;
+  border: 1.26cqw solid #ff9483;
   border-radius: 54% 47% 50% 46%;
   transform: rotate(-10deg);
 }
 .now:after {
   transform: rotate(12deg);
   opacity: 0.6;
-  inset: 0.29vw -0.04vw 0.12vw 0.09vw;
+  inset: 2.81cqw -0.39cqw 1.16cqw 0.87cqw;
 }
 canvas {
   position: absolute;
@@ -221,6 +226,8 @@ article h2:after {
 }
 .paper {
   flex: 1;
+  display: flex;
+  flex-direction: column;
   background: repeating-linear-gradient(
     0deg,
     #eeeeda4a 0 0.065vw,
@@ -315,9 +322,11 @@ small {
   height: 3.3vw;
 }
 
+.line button[aria-pressed="true"],
 .tile button[aria-pressed="true"] {
   box-shadow: inset 0 0 0 max(2px, 0.14vw) #ffda80;
 }
+.line strong,
 .tile strong {
   pointer-events: none;
   position: absolute;
@@ -327,4 +336,26 @@ small {
   color: #202523;
   border-radius: 2vw;
   font: 1.35vw "Patrick Hand";
+}
+
+.line {
+  position: relative;
+  flex: 1;
+}
+.line button {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  background: transparent;
+}
+.line button:hover:enabled,
+.line button:active {
+  background: transparent;
+}
+.line-editor {
+  width: 88vw;
+  height: auto;
+  margin-top: 0;
 }

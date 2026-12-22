@@ -35,6 +35,31 @@ export async function load() {
       dirty.add(id);
     }
   }
+  // Keep old full-panel vectors intact. Each row clips its own copy of
+  // intersecting strokes until that row has been saved independently.
+  for (const [panel, rows] of [
+    ["upcoming", 8],
+    ["emergency", 4],
+  ] as const) {
+    const old = layers[panel];
+    if (!old) continue;
+    for (let row = 0; row < rows; row++) {
+      const id = panel + "-" + row;
+      if (layers[id]) continue;
+      layers[id] = old
+        .filter((s) => {
+          const margin = s.width * 4;
+          return (
+            s.points.some(([, y]) => y * rows >= row - margin * rows) &&
+            s.points.some(([, y]) => y * rows <= row + 1 + margin * rows)
+          );
+        })
+        .map((s) => ({
+          ...s,
+          points: s.points.map(([x, y]): Point => [x, y * rows - row]),
+        }));
+    }
+  }
   void flush();
 }
 async function flush() {

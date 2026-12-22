@@ -1,0 +1,103 @@
+// The network read and parsing finish before the short write transaction.
+export function saveSnapshot(db, provider, calendar, rows) {
+  const { name, id, zone, owner_id = null } = calendar;
+  if (!id || !name || !zone) throw Error("Missing calendar metadata");
+  new Intl.DateTimeFormat("en", { timeZone: zone });
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const link = db
+      .prepare(
+        "SELECT calendar_id FROM calendar_imports WHERE provider=? AND remote_id=?",
+      )
+      .get(provider, id);
+    const calendarId =
+      link?.calendar_id ??
+      db
+        .prepare(
+          "INSERT INTO calendars(name,time_zone,owner_id) VALUES(?,?,?) RETURNING id",
+        )
+        .get(name, zone, owner_id).id;
+    if (link)
+      db.prepare("UPDATE calendars SET name=?, time_zone=? WHERE id=?").run(
+        name,
+        zone,
+        calendarId,
+      );
+    db.prepare(
+      `INSERT INTO calendar_imports(calendar_id,provider,remote_id,synced_at) VALUES(?,?,?,?)
+    ON CONFLICT(calendar_id) DO UPDATE SET synced_at=excluded.synced_at`,
+    ).run(calendarId, provider, id, new Date().toISOString());
+    const previous = new Map(
+      db
+        .prepare(
+          "SELECT external_id,id FROM events WHERE calendar_id=? AND source=?",
+        )
+        .all(calendarId, provider)
+        .map((e) => [e.external_id, e.id]),
+    );
+    const upsert =
+      db.prepare(`INSERT INTO events(calendar_id,source,external_id,title,description,time_zone,all_day,starts_at,ends_at,rrule)
+    VALUES (?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(source,external_id) WHERE external_id IS NOT NULL DO UPDATE SET
+    title=excluded.title,description=excluded.description,time_zone=excluded.time_zone,
+    all_day=excluded.all_day,starts_at=excluded.starts_at,ends_at=excluded.ends_at,rrule=excluded.rrule
+    WHERE events.calendar_id=excluded.calendar_id RETURNING id`);
+    const clear = db.prepare(
+      "DELETE FROM recurrence_exceptions WHERE event_id=?",
+    );
+    const add = db.prepare(
+      "INSERT INTO recurrence_exceptions(event_id,original_start,cancelled,starts_at,ends_at,title,description) VALUES(?,?,?,?,?,?,?)",
+    );
+    const seen = new Set();
+    for (const row of rows) {
+      const external = JSON.stringify([id, row.id]);
+      if (!row.id || seen.has(external))
+        throw Error("Missing or duplicate event ID");
+      seen.add(external);
+      const event = upsert.get(
+        calendarId,
+        provider,
+        external,
+        row.title,
+        row.description,
+        row.zone,
+        Number(row.allDay),
+        row.start,
+        row.end,
+        row.rule,
+      );
+      if (!event) throw Error("External identity belongs to another calendar");
+      previous.delete(external);
+      clear.run(event.id);
+      for (const x of row.exceptions.values()) {
+        if (
+          !row.rule ||
+          x.original.length !== row.start.length ||
+          (x.start && x.start.length !== row.start.length)
+        )
+          throw Error("Inconsistent recurrence exception");
+        add.run(
+          event.id,
+          x.original,
+          x.cancelled,
+          x.start,
+          x.end,
+          x.title,
+          x.description,
+        );
+      }
+    }
+    // Only reconcile rows owned by this provider's dedicated calendar.
+    const remove = db.prepare(
+      "DELETE FROM events WHERE id=? AND calendar_id=? AND source=?",
+    );
+    for (const eventId of previous.values()) {
+      clear.run(eventId);
+      remove.run(eventId, calendarId, provider);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}

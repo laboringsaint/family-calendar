@@ -73,20 +73,22 @@ function Sprig() {
     </svg>
   );
 }
-function DateButton({
+function TileButton({
   date,
+  label,
   disabled,
   selected,
   select,
   open,
   className,
 }: {
-  date: Date;
+  date?: Date;
+  label?: string;
   disabled: boolean;
   selected: boolean;
   select: () => void;
   open: () => void;
-  className: string;
+  className?: string;
 }) {
   // A single contact can generate pointerup, touchend and then click.
   // Consume it once, but also accept devices delivering only button clicks.
@@ -118,7 +120,7 @@ function DateButton({
   return (
     <button
       disabled={disabled}
-      aria-label={"Edit " + key(date)}
+      aria-label={"Edit " + (date ? key(date) : label)}
       aria-pressed={selected}
       title="Tap twice to edit"
       onContextMenu={(e) => e.preventDefault()}
@@ -147,7 +149,9 @@ function DateButton({
         skipClick.current = false;
       }}
     >
-      <span className={className}>{date.getDate()}</span>
+      {date && (
+        <span className={`day-number ${className}`}>{date.getDate()}</span>
+      )}
       {selected && <strong>Tap to edit</strong>}
     </button>
   );
@@ -156,7 +160,9 @@ function DateButton({
 function Board() {
   const [today, setToday] = useState(new Date()),
     [month, setMonth] = useState(today);
-  const [zoom, setZoom] = useState<Date>(),
+  const [zoom, setZoom] = useState<
+      Date | { id: string; label: string; ratio: number }
+    >(),
     [overlay, setOverlay] = useState(false),
     [open, setOpen] = useState(true);
   const [color, setColor] = useState(colors[0]),
@@ -193,6 +199,8 @@ function Board() {
     Math.ceil((offset + new Date(y, m + 1, 0).getDate()) / 7),
   );
   const ink = { color, size };
+  const dateStyle = (d: Date) =>
+    key(d) === key(today) ? "now" : d.getMonth() !== m ? "muted" : "";
   return (
     <>
       <main inert={!!zoom}>
@@ -239,7 +247,7 @@ function Board() {
               return (
                 <div className="tile" key={id}>
                   <Ink id={id} {...ink} disabled />
-                  <DateButton
+                  <TileButton
                     date={d}
                     disabled={overlay}
                     selected={selected === id}
@@ -247,13 +255,7 @@ function Board() {
                       selected === id ? setZoom(d) : setSelected(id)
                     }
                     open={() => setZoom(d)}
-                    className={
-                      id === key(today)
-                        ? "now"
-                        : d.getMonth() !== m
-                          ? "muted"
-                          : ""
-                    }
+                    className={dateStyle(d)}
                   />
                 </div>
               );
@@ -273,7 +275,34 @@ function Board() {
                 {label}
               </h2>
               <div className="paper">
-                <Ink id={i ? "emergency" : "upcoming"} {...ink} />
+                {Array.from({ length: i ? 4 : 8 }, (_, row) => {
+                  const id = (i ? "emergency" : "upcoming") + "-" + row;
+                  const name = label + " · Line " + (row + 1);
+                  function edit() {
+                    const area = document.querySelector<HTMLCanvasElement>(
+                      `[data-layer="${id}"]`,
+                    )!;
+                    setZoom({
+                      id,
+                      label: name,
+                      ratio: area.clientWidth / area.clientHeight,
+                    });
+                  }
+                  return (
+                    <div className="line" key={id}>
+                      <Ink id={id} {...ink} disabled />
+                      <TileButton
+                        label={name}
+                        disabled={false}
+                        selected={selected === id}
+                        select={() =>
+                          selected === id ? edit() : setSelected(id)
+                        }
+                        open={edit}
+                      />
+                    </div>
+                  );
+                })}
               </div>
             </article>
           ))}
@@ -282,24 +311,40 @@ function Board() {
       {zoom && (
         <div className="shade">
           <div
-            className="detail"
+            className={zoom instanceof Date ? "detail" : "detail line-editor"}
             style={{
               aspectRatio:
-                (0.73 * innerWidth) / 7 / ((0.745 * innerHeight) / rows),
+                zoom instanceof Date
+                  ? (0.73 * innerWidth) / 7 / ((0.745 * innerHeight) / rows)
+                  : zoom.ratio,
             }}
           >
             <h2>
-              {zoom.toLocaleDateString("en-US", {
-                weekday: "long",
-                month: "long",
-                day: "numeric",
-                year: "numeric",
-              })}
+              {zoom instanceof Date
+                ? zoom.toLocaleDateString("en-US", {
+                    weekday: "long",
+                    month: "long",
+                    day: "numeric",
+                    year: "numeric",
+                  })
+                : zoom.label}
               <button className="done" onClick={() => setZoom(undefined)}>
                 <Check /> Done
               </button>
             </h2>
-            <Ink id={key(zoom)} {...ink} scale={2} />
+            <Ink
+              id={zoom instanceof Date ? key(zoom) : zoom.id}
+              {...ink}
+              scale={2}
+            />
+            {zoom instanceof Date && (
+              <span
+                aria-hidden="true"
+                className={`day-number ${dateStyle(zoom)}`}
+              >
+                {zoom.getDate()}
+              </span>
+            )}
           </div>
         </div>
       )}

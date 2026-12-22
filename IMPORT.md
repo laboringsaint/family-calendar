@@ -1,0 +1,126 @@
+# Read-only Google Calendar and iCloud imports
+
+Run these commands in the project directory on the Ubuntu machine, as the
+user running the board. Node 24 and `npm ci` are required. The importer uses
+the same `DB_PATH` as the server, defaulting to `board.sqlite` in this directory.
+If your service sets a custom path, export the same absolute path before importing.
+
+No login is required to start the board. The importer contacts only selected
+providers. It does not publish events or handwriting. Imported events are
+available through SQLite and the local event API, with no chalkboard display.
+
+```bash
+cd ~/family-calendar
+npm ci
+cfg="$HOME/.config/family-calendar"
+mkdir -p "$cfg"
+chmod 700 "$cfg"
+umask 077
+```
+
+Keep these files private. They are stored as plaintext outside the project.
+Use one account per provider and select any number of its calendars.
+You can set up either provider independently.
+
+## Google
+
+1. In [Google Cloud](https://console.cloud.google.com/), enable the Google
+   Calendar API, configure the OAuth consent screen and add your account as
+   a test user if needed. Create a **Desktop app** OAuth client and download its JSON.
+2. Place the download at `~/.config/family-calendar/google-client.json`.
+3. Run the commands below. Open the printed sign-in URL in a browser on
+   the same machine, then approve access to calendar lists and events.
+   The loopback callback stores a refresh token in `google-refresh-token`.
+
+```bash
+chmod 600 "$cfg/google-client.json"
+npm run google-login
+npm run sync -- list google
+```
+
+The [desktop OAuth flow](https://developers.google.com/identity/protocols/oauth2/native-app)
+uses PKCE and requests only [calendar.calendarlist.readonly and calendar.events.readonly](https://developers.google.com/workspace/calendar/api/auth).
+If Google expires or revokes the token, run the login command again.
+
+## Apple iCloud
+
+With two-factor authentication enabled, generate an [Apple app-specific password](https://support.apple.com/en-us/102654).
+Use a local editor to save the following JSON in `~/.config/family-calendar/apple.json`.
+Use your Apple Account address and the generated password. Keep your regular
+Apple password out of this file. Apple app-specific passwords are not scoped
+to reads. The client restricts its CalDAV requests to read methods.
+
+```json
+{"username":"you@example.com","password":"xxxx-xxxx-xxxx-xxxx"}
+```
+
+```bash
+chmod 600 "$cfg/apple.json"
+npm run sync -- list apple
+```
+
+## Select and import
+
+Copy only the desired objects from the two listing commands into a single JSON
+array in `~/.config/family-calendar/calendars.json`. Use the exact IDs from
+your output. Check the Apple zone for floating times and all-day events.
+Google's calendar zone is used when supplied. Optional owner_id applies when
+the calendar is first created.
+
+```json
+[
+  {"provider":"google","id":"you@example.com","name":"Personal","zone":"America/New_York"},
+  {"provider":"apple","id":"/123/calendars/example/","name":"Family","zone":"America/New_York"}
+]
+```
+
+```bash
+chmod 600 "$cfg/calendars.json"
+npm run sync
+curl -s http://127.0.0.1:4173/api/calendar/calendars
+```
+
+Repeat `npm run sync` to refresh. The importer is a one-shot command. To
+run hourly on Ubuntu after the first successful import, use this optional
+user timer from the project directory.
+
+```bash
+mkdir -p ~/.config/systemd/user
+cat > ~/.config/systemd/user/family-import.service <<UNIT
+[Service]
+Type=oneshot
+WorkingDirectory=$PWD
+Environment="DB_PATH=${DB_PATH:-$PWD/board.sqlite}"
+ExecStart=$(command -v node) sync.mjs
+UNIT
+cat > ~/.config/systemd/user/family-import.timer <<UNIT
+[Timer]
+OnStartupSec=2min
+OnUnitInactiveSec=1h
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl --user daemon-reload
+systemctl --user enable --now family-import.timer
+```
+
+Review results with `journalctl --user -u family-import.service`. Stop automatic
+imports with `systemctl --user disable --now family-import.timer`.
+
+## Database behavior
+
+- Each successful full refresh updates one dedicated calendar atomically.
+  `calendar_imports` links calendar_id to provider and remote_id with synced_at
+  in UTC. Event source is google or apple. External IDs are JSON arrays
+  [remote calendar ID, Google event ID or iCloud UID]. Existing event IDs are
+  retained on refresh. Remote deletions remove only the corresponding imported
+  copies. Local calendars and ink are untouched. Removing a calendar from the
+  selection stops updates and leaves its last copy in SQLite.
+- A failed fetch or unsupported item fails that calendar, preserving the prior
+  snapshot. Other calendars can still refresh. The command exits nonzero for
+  failures. Full refreshes can be slow for large calendars.
+- Series retain one RRULE and cancellation or override records. EXDATE is
+  supported. RDATE, multiple rules, range overrides and mixed all-day/timed
+  exceptions are unsupported. Zero-duration reminders occupy one minute
+  (one day for all-day reminders). No recurrence expansion runs during import.
+- Use `node --test import.test.mjs` for mocked provider tests without credentials.

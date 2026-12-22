@@ -1,3 +1,4 @@
+import { calendarApi } from "./calendar.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -6,10 +7,12 @@ const db = new DatabaseSync(process.env.DB_PATH || "board.sqlite");
 db.exec(
   "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS layers(id TEXT PRIMARY KEY, strokes TEXT NOT NULL)",
 );
+const handleCalendar = calendarApi(db);
 const put = db.prepare("INSERT OR REPLACE INTO layers VALUES (?,?)");
 createServer(async (req, res) => {
   try {
     const path = req.url.split("?")[0];
+    if (path.startsWith("/api/calendar/")) return await handleCalendar(req, res);
     if (path === "/api" && req.method === "GET") {
       res.setHeader("Cache-Control", "no-store");
       return res.end(

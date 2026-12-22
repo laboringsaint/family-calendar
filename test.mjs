@@ -17,6 +17,21 @@ async function start() {
 }
 try {
   await start();
+  const legacy = [
+    {
+      color: "#fff",
+      width: 0.008,
+      points: [
+        [0.4, 0.04],
+        [0.4, 0.2],
+      ],
+    },
+  ];
+  await fetch(url + "/api/upcoming", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(legacy),
+  });
   browser = await chromium.launch({ channel: "chrome" });
   for (const width of [1920, 3840]) {
     const page = await browser.newPage({
@@ -91,6 +106,30 @@ try {
     assert.equal(await page.locator(".detail").count(), 0);
     await tile.tap();
     await page.waitForSelector(".detail");
+    const marker = page.locator(".detail .day-number.now");
+    assert.equal(await marker.innerText(), "21");
+    const relativeBox = async (parent) => {
+      const area = await parent.locator("canvas").boundingBox();
+      const number = await parent.locator(".day-number").boundingBox();
+      return [
+        (number.x - area.x) / area.width,
+        (number.y - area.y) / area.height,
+        number.width / area.width,
+        number.height / area.height,
+      ];
+    };
+    const preview = await relativeBox(page.locator(".tile:has(.now)"));
+    const enlarged = await relativeBox(page.locator(".detail"));
+    preview.forEach((v, i) => assert.ok(Math.abs(v - enlarged[i]) < 0.01));
+    assert.ok(
+      await marker.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return (
+          document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) ===
+          el.parentElement.querySelector("canvas")
+        );
+      }),
+    );
     assert.equal((await data())[id]?.length || 0, count);
     // A browser can expose Touch Events but only send touch pointers.
     await page.locator(".detail canvas").evaluate((c) => {
@@ -130,8 +169,41 @@ try {
     await click("Month overlay");
     await draw(".grid>canvas");
     await click("Month overlay");
-    await draw("[data-layer=upcoming]");
-    await draw("[data-layer=emergency]");
+    const hasInk = async (selector) =>
+      page.locator(selector).evaluate((c) =>
+        c
+          .getContext("2d")
+          .getImageData(0, 0, c.width, c.height)
+          .data.some((v) => v),
+      );
+    for (const row of [0, 1])
+      assert.ok(await hasInk("[data-layer=upcoming-" + row + "]"));
+    for (const [panel, rows] of [
+      ["upcoming", 8],
+      ["emergency", 4],
+    ]) {
+      const lines = page
+        .locator(".line")
+        .filter({ has: page.locator("[data-layer^=" + panel + "]") });
+      assert.equal(await lines.count(), rows);
+      const target = lines.last().locator("button");
+      await draw("[data-layer=" + panel + "-" + (rows - 1) + "]");
+      await target.tap();
+      assert.equal(await page.locator(".detail").count(), 0);
+      await target.tap();
+      await page.waitForSelector(".line-editor canvas");
+      const box = await page.locator(".line-editor canvas").boundingBox();
+      const row = await target.boundingBox();
+      assert.ok(
+        Math.abs(box.width / box.height - row.width / row.height) < 0.15,
+      );
+      await draw(".line-editor canvas");
+      await click("Done");
+      assert.ok(await hasInk("[data-layer=" + panel + "-" + (rows - 1) + "]"));
+      assert.ok(
+        !(await hasInk("[data-layer=" + panel + "-" + (rows - 2) + "]")),
+      );
+    }
     const session = await page.context().newCDPSession(page);
     await tile.dblclick();
     const { x, y } = await page.locator(".detail canvas").boundingBox();
@@ -162,8 +234,11 @@ try {
       assert.ok(stroke.points.length >= 2);
       assert.ok(stroke.points.at(-1)[1] > stroke.points[0][1]);
     }
-    for (const k of ["month-2026-12", "upcoming", "emergency"])
+    for (const k of ["month-2026-12", "upcoming-7", "emergency-3"])
       assert.ok(before[k].length);
+    assert.deepEqual(before.upcoming, legacy);
+    assert.equal(before["upcoming-7"].length, width === 1920 ? 1 : 2);
+    assert.equal(before["emergency-3"].length, width === 1920 ? 1 : 2);
     await page.close();
     server.kill();
     await once(server, "exit");

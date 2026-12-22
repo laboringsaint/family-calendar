@@ -4,10 +4,12 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node test.mjs",
+    "test": "node --test calendar.test.mjs import.test.mjs && node test.mjs",
     "build": "tsc && vite build",
     "dev": "npm run build && node server.mjs",
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "sync": "node sync.mjs",
+    "google-login": "node google-login.mjs"
   },
   "keywords": [],
   "author": "",
@@ -19,10 +21,12 @@
     "@fontsource/patrick-hand": "^5.3.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "ical.js": "^2.2.1",
     "lucide-react": "^1.94.0",
     "playwright": "^1.66.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "tsdav": "^2.5.2",
     "typescript": "^7.1.2",
     "vite": "^8.4.5"
   }
