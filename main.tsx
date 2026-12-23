@@ -3,6 +3,7 @@ import { Flourish, ThemePicker, currentTheme } from "./themes";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  MessageCircle,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
@@ -120,6 +121,59 @@ function TileButton({
       )}
       {selected && <strong>Tap to edit</strong>}
     </button>
+  );
+}
+
+function ChatLauncher() {
+  const [starting, setStarting] = useState(false);
+  const fallback = useRef<HTMLDialogElement>(null);
+  async function launch() {
+    setStarting(true);
+    try {
+      const response = await fetch("/api/desktop/chatgpt", {
+        method: "POST",
+        headers: { "X-Board-Action": "launch" },
+        signal: AbortSignal.timeout(6500),
+      });
+      if (!response.ok) fallback.current?.showModal();
+    } catch {
+      fallback.current?.showModal();
+    } finally {
+      setStarting(false);
+    }
+  }
+  return (
+    <>
+      <button
+        className="chat-launch"
+        aria-label="Open ChatGPT"
+        disabled={starting}
+        onClick={launch}
+      >
+        <MessageCircle /> {starting ? "Opening…" : "ChatGPT"}
+      </button>
+      <dialog
+        className="themes chat-help"
+        aria-label="ChatGPT launch options"
+        ref={fallback}
+      >
+        <div>
+          <h2>Couldn’t open ChatGPT Desktop</h2>
+          <p>Open ChatGPT in a separate browser window instead?</p>
+          <form method="dialog">
+            <button>Cancel</button>
+            <a
+              href="https://chatgpt.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => fallback.current?.close()}
+            >
+              Open in browser
+            </a>
+          </form>
+        </div>
+      </dialog>
+    </>
   );
 }
 
@@ -412,6 +466,7 @@ function Board() {
           </button>
         )}
         <small>{state.warning}</small>
+        <ChatLauncher />
         <button
           className="fullscreen"
           aria-label="Fullscreen"

@@ -16,6 +16,12 @@ Open **Stickers** at the bottom left and choose a category. Drag a sticker direc
 
 The board saves sticker positions separately for each displayed month in SQLite. A sticker on a sidebar line or adjacent-month date belongs to the displayed month. Changing themes leaves all placements intact. The animations respect the browser's reduced-motion setting.
 
+## ChatGPT shortcut
+
+Tap **ChatGPT** beside Fullscreen to open the installed Ubuntu app. Select Voice in ChatGPT to start talking. Close or minimize its window to return to the board. The button does not send a prompt, microphone audio, or calendar data. Anyone at the screen can access the signed-in ChatGPT account, including its chat history.
+
+The server uses the Ubuntu desktop user's systemd session to start the fixed `chatgpt` command. If the launch request fails, you can choose to open chatgpt.com in a separate tab or window. The browser profile may require its own sign-in. In kiosk mode, Alt+F4 closes the active window and Ctrl+W closes the active tab.
+
 ## Ubuntu kiosk
 
 After building, stop any manually launched server. Run the following from the project directory in the Ubuntu desktop account, using an installation path without spaces. This creates a user service and a desktop login launcher.

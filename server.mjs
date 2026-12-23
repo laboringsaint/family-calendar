@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import { calendarApi } from "./calendar.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
@@ -19,6 +20,27 @@ const put = db.prepare("INSERT OR REPLACE INTO layers VALUES (?,?)");
 createServer(async (req, res) => {
   try {
     const path = req.url.split("?")[0];
+    if (path === "/api/desktop/chatgpt") {
+      const port = req.socket.localPort;
+      const origins = [`http://127.0.0.1:${port}`, `http://localhost:${port}`];
+      if (req.method !== "POST") return res.writeHead(405).end();
+      if (
+        !origins.includes(req.headers.origin) ||
+        req.headers.origin !== "http://" + req.headers.host ||
+        req.headers["x-board-action"] !== "launch"
+      ) {
+        return res.writeHead(403).end();
+      }
+      // Start a separate desktop unit with the user's graphical session.
+      // No request parameters or board data are passed to the application.
+      execFile(
+        "systemd-run",
+        ["--user", "--collect", "--property=Type=exec", "--", "chatgpt"],
+        { timeout: 5000 },
+        (error) => res.writeHead(error ? 503 : 204).end(),
+      );
+      return;
+    }
     const stickers = /^\/api\/board\/stickers\/(\d{4}-(?:0[1-9]|1[0-2]))$/.exec(
       path,
     );

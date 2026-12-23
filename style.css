@@ -538,3 +538,30 @@ small {
   );
   transform: rotate(-10deg);
 }
+.chat-launch {
+  position: absolute;
+  right: 5.2vw;
+  height: 3vw;
+  border-radius: 2vw;
+  padding: 0 0.7vw;
+  color: var(--accent);
+  font-size: 1.55vw;
+}
+.chat-help {
+  text-align: center;
+  font-size: 1.6vw;
+}
+.chat-help form {
+  display: flex;
+  gap: 2vw;
+  justify-content: center;
+  align-items: center;
+}
+.chat-help button,
+.chat-help a {
+  border-radius: 2vw;
+  padding: 0 1vw;
+}
+.chat-help a {
+  color: #ffda80;
+}

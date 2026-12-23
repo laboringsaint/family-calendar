@@ -2,7 +2,7 @@ import { checkStickers } from "./sticker-check.mjs";
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 const url = "http://127.0.0.1:4198",
@@ -11,6 +11,14 @@ const url = "http://127.0.0.1:4198",
     PORT: "4198",
     DB_PATH: mkdtempSync(tmpdir() + "/chalk-") + "/test.sqlite",
   };
+// Stand in for the Ubuntu desktop without opening a real account in tests.
+const mockDir = env.DB_PATH.slice(0, env.DB_PATH.lastIndexOf("/"));
+writeFileSync(
+  mockDir + "/systemd-run",
+  '#!/bin/sh\nprintf "%s\\n" "$@" > "$DB_PATH.launch"\n',
+  { mode: 0o700 },
+);
+env.PATH = mockDir + ":" + env.PATH;
 let server, browser;
 async function start() {
   server = spawn(process.execPath, ["server.mjs"], { env });
@@ -79,6 +87,42 @@ try {
     assert.equal(await board.getAttribute("data-theme"), "Classic");
     assert.equal(await page.locator(".tile").count(), 35);
     assert.equal(await page.locator(".tile button").first().innerText(), "29");
+    const launchUrl = url + "/api/desktop/chatgpt";
+    assert.equal(
+      (
+        await fetch(launchUrl, {
+          method: "POST",
+          headers: {
+            Origin: "https://example.org",
+            "X-Board-Action": "launch",
+          },
+        })
+      ).status,
+      403,
+    );
+    const chat = page.getByRole("button", { name: "Open ChatGPT" });
+    const result = page.waitForResponse(launchUrl);
+    await chat.tap();
+    assert.equal((await result).status(), 204);
+    assert.deepEqual(
+      readFileSync(env.DB_PATH + ".launch", "utf8")
+        .trim()
+        .split("\n"),
+      ["--user", "--collect", "--property=Type=exec", "--", "chatgpt"],
+    );
+    await click("Hide tools");
+    await page.route(launchUrl, (route) => route.fulfill({ status: 503 }));
+    await chat.tap();
+    await page
+      .getByRole("dialog", { name: "ChatGPT launch options" })
+      .waitFor();
+    assert.equal(
+      await page.locator(".chat-help a").getAttribute("href"),
+      "https://chatgpt.com/",
+    );
+    await click("Cancel");
+    await page.unroute(launchUrl);
+    await click("Show tools");
     await checkStickers(page, width);
     const id = "2026-12-21";
     const draw = async (selector) => {
