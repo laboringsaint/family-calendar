@@ -100,7 +100,7 @@ try {
       ).status,
       403,
     );
-    const chat = page.getByRole("button", { name: "Open ChatGPT" });
+    const chat = page.getByRole("button", { name: "Start ChatGPT Voice" });
     const result = page.waitForResponse(launchUrl);
     await chat.tap();
     assert.equal((await result).status(), 204);
@@ -108,7 +108,16 @@ try {
       readFileSync(env.DB_PATH + ".launch", "utf8")
         .trim()
         .split("\n"),
-      ["--user", "--collect", "--property=Type=exec", "--", "chatgpt"],
+      [
+        "--user",
+        "--collect",
+        "--pipe",
+        "--wait",
+        "--property=RuntimeMaxSec=18s",
+        "--",
+        "/bin/bash",
+        process.cwd() + "/start-voice.sh",
+      ],
     );
     await click("Hide tools");
     await page.route(launchUrl, (route) => route.fulfill({ status: 503 }));

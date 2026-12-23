@@ -3,7 +3,7 @@ import { Flourish, ThemePicker, currentTheme } from "./themes";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  MessageCircle,
+  Mic,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
@@ -133,7 +133,7 @@ function ChatLauncher() {
       const response = await fetch("/api/desktop/chatgpt", {
         method: "POST",
         headers: { "X-Board-Action": "launch" },
-        signal: AbortSignal.timeout(6500),
+        signal: AbortSignal.timeout(22000),
       });
       if (!response.ok) fallback.current?.showModal();
     } catch {
@@ -146,11 +146,11 @@ function ChatLauncher() {
     <>
       <button
         className="chat-launch"
-        aria-label="Open ChatGPT"
+        aria-label="Start ChatGPT Voice"
         disabled={starting}
         onClick={launch}
       >
-        <MessageCircle /> {starting ? "Opening…" : "ChatGPT"}
+        <Mic /> {starting ? "Starting…" : "Voice"}
       </button>
       <dialog
         className="themes chat-help"
@@ -158,7 +158,7 @@ function ChatLauncher() {
         ref={fallback}
       >
         <div>
-          <h2>Couldn’t open ChatGPT Desktop</h2>
+          <h2>Couldn’t start ChatGPT Voice</h2>
           <p>Open ChatGPT in a separate browser window instead?</p>
           <form method="dialog">
             <button>Cancel</button>

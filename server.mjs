@@ -1,9 +1,12 @@
+import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { calendarApi } from "./calendar.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
+const voiceScript = fileURLToPath(new URL("./start-voice.sh", import.meta.url));
+let launchingVoice = false;
 const db = new DatabaseSync(process.env.DB_PATH || "board.sqlite");
 db.exec(
   "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS layers(id TEXT PRIMARY KEY, strokes TEXT NOT NULL)",
@@ -31,13 +34,25 @@ createServer(async (req, res) => {
       ) {
         return res.writeHead(403).end();
       }
-      // Start a separate desktop unit with the user's graphical session.
-      // No request parameters or board data are passed to the application.
+      if (launchingVoice) return res.writeHead(409).end();
+      launchingVoice = true;
       execFile(
         "systemd-run",
-        ["--user", "--collect", "--property=Type=exec", "--", "chatgpt"],
-        { timeout: 5000 },
-        (error) => res.writeHead(error ? 503 : 204).end(),
+        [
+          "--user",
+          "--collect",
+          "--pipe",
+          "--wait",
+          "--property=RuntimeMaxSec=18s",
+          "--",
+          "/bin/bash",
+          voiceScript,
+        ],
+        { timeout: 20000 },
+        (error) => {
+          launchingVoice = false;
+          res.writeHead(error ? 503 : 204).end();
+        },
       );
       return;
     }

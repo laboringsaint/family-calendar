@@ -18,9 +18,9 @@ The board saves sticker positions separately for each displayed month in SQLite.
 
 ## ChatGPT shortcut
 
-Tap **ChatGPT** beside Fullscreen to open the installed Ubuntu app. Select Voice in ChatGPT to start talking. Close or minimize its window to return to the board. The button does not send a prompt, microphone audio, or calendar data. Anyone at the screen can access the signed-in ChatGPT account, including its chat history.
+Tap **Voice** beside Fullscreen. On Ubuntu, install `wmctrl` and `xdotool` and set ChatGPT Desktop’s Start Voice Chat shortcut to **Ctrl + Alt + Shift + V**. Sign in and allow microphone access. The launcher uses the desktop user’s systemd session and requires XWayland access to the ChatGPT window.
 
-The server uses the Ubuntu desktop user's systemd session to start the fixed `chatgpt` command. If the launch request fails, you can choose to open chatgpt.com in a separate tab or window. The browser profile may require its own sign-in. In kiosk mode, Alt+F4 closes the active window and Ctrl+W closes the active tab.
+The button opens ChatGPT if needed, focuses the first ChatGPT window listed by wmctrl, verifies focus, sends the shortcut and minimizes only that window. Leave the native floating controls open and use them to end the conversation. The board cannot detect whether Voice actually started. If other ChatGPT windows interfere, close the extra windows and retry. The browser fallback requires manual Voice activation. Anyone with access to the display may see your signed-in account and conversations.
 
 ## Ubuntu kiosk
 

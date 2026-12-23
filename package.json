@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test calendar.test.mjs import.test.mjs && node test.mjs",
+    "test": "node --test calendar.test.mjs import.test.mjs voice.test.mjs && node test.mjs",
     "build": "tsc && vite build",
     "dev": "npm run build && node server.mjs",
     "start": "node server.mjs",
