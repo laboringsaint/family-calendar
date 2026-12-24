@@ -5,6 +5,7 @@ export type Settings = {
   display: boolean;
   standby: boolean;
   ambient: boolean;
+  soundVolume: number;
   reminders: boolean;
   chat: boolean;
   simulate: boolean;
@@ -106,6 +107,14 @@ export function connect(
     const n = queue.shift()!;
     if (!valid(n)) return next();
     patch({ notice: n });
+    // Play once at presentation, after waking and queue checks. Never delay the bubble.
+    if (c.soundVolume)
+      void request("assistant/sound", {
+        method: "POST",
+        headers,
+        signal,
+      }).catch(() => {});
+
     show = window.setTimeout(
       () => {
         patch({ notice: undefined });

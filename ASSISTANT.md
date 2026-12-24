@@ -46,6 +46,7 @@ Example with an optional birthday, chalk color and additional calendar link
 | address | http://127.0.0.1:8765 | HTTP loopback origin only |
 | timezone | America/New_York | IANA zone for the context date window |
 | chat | true | Show the speech icon beside Voice and enable chat |
+| soundVolume | 45 | Ubuntu notification playback volume, 0 (mute) to 100 |
 | ambient | true | Allow temporary messages |
 | reminders | true | Allow proactive reminders when ambient is on |
 | position | bottom | bottom, center or top |
@@ -65,6 +66,16 @@ during drawing. Personal information can appear on a shared screen.
 Chat is in memory only. Closing preserves the current conversation. New or
 a change of identity clears the thread. Guest omits person_id. Enable Ubuntu's
 on-screen keyboard under Accessibility if it does not appear on touch.
+
+## Bubble sounds
+
+Each visible greeting, reminder or announcement plays the desktop’s existing
+Freedesktop message sound once. Chat replies stay silent. The board uses
+`paplay` in the signed-in user’s audio session, so no browser gesture is required.
+If missing on Ubuntu, install with `sudo apt install pulseaudio-utils sound-theme-freedesktop`.
+Test as the board user with
+`paplay --volume=29491 /usr/share/sounds/freedesktop/stereo/message.oga`.
+Playback failures leave the visual message intact.
 
 ## HTTP contract
 

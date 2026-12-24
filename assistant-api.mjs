@@ -12,6 +12,7 @@ const defaults = {
   address: "http://127.0.0.1:8765",
   timezone: "America/New_York",
   ambient: true,
+  soundVolume: 45,
   reminders: true,
   chat: true,
   display: true,
@@ -50,6 +51,7 @@ function configure() {
   }
   if (
     !["top", "center", "bottom"].includes(c.position) ||
+    c.soundVolume > 100 ||
     !c.timeoutMs ||
     !c.minMs ||
     c.minMs > c.maxMs ||
@@ -195,7 +197,9 @@ export async function assistant(req, res, path) {
   const action = path.slice("/api/v1/".length);
   if (
     req.method !==
-    (["chat", "assistant/display"].includes(action) ? "POST" : "GET")
+    (["chat", "assistant/display", "assistant/sound"].includes(action)
+      ? "POST"
+      : "GET")
   )
     return fail(405);
   if (
@@ -222,6 +226,23 @@ export async function assistant(req, res, path) {
     if (workers >= 2) return fail(503);
     const { people, timezone } = config;
     return send(await getContext({ people, timezone, person, days }));
+  }
+  if (action === "assistant/sound") {
+    if (!config.ambient || !config.soundVolume) return res.writeHead(204).end();
+    // Use the desktop user's existing notification sound, even before browser interaction.
+    try {
+      await run(
+        "paplay",
+        [
+          "--volume=" + Math.round((65536 * config.soundVolume) / 100),
+          "/usr/share/sounds/freedesktop/stereo/message.oga",
+        ],
+        { timeout: 4000 },
+      );
+      return send({ ok: true });
+    } catch {
+      return fail(503);
+    }
   }
   if (action === "assistant/display") {
     const mode = req.headers["x-display-mode"];

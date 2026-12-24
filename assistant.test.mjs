@@ -105,9 +105,15 @@ test("local proxy, SSE recovery, touch sleep, passive queue and chat", async (t)
       fadeOutMs: 50,
     }),
   );
+  const sounds = join(dir, "played");
+  writeFileSync(join(dir, "paplay"), '#!/bin/sh\necho "$*" >> "$PLAY_LOG"\n', {
+    mode: 0o700,
+  });
   const server = spawn(process.execPath, ["server.mjs"], {
     env: {
       ...process.env,
+      PATH: dir + ":" + process.env.PATH,
+      PLAY_LOG: sounds,
       DB_PATH: file,
       PORT: "4196",
       ASSISTANT_CONFIG: config,
@@ -127,6 +133,10 @@ test("local proxy, SSE recovery, touch sleep, passive queue and chat", async (t)
   await once(server.stdout, "data");
   const url = "http://127.0.0.1:4196/";
   const path = url + "api/v1/assistant/context";
+  assert.equal(
+    (await fetch(url + "api/v1/assistant/sound", { method: "POST" })).status,
+    403,
+  );
   assert.equal((await fetch(path + "?days=-1")).status, 400);
   assert.equal((await fetch(path, { method: "POST" })).status, 405);
   assert.equal(
@@ -174,6 +184,13 @@ test("local proxy, SSE recovery, touch sleep, passive queue and chat", async (t)
   await bubble.filter({ hasText: "urgent" }).waitFor();
   await bubble.filter({ hasText: "last" }).waitFor();
   await bubble.waitFor({ state: "detached" });
+  const played = () => readFileSync(sounds, "utf8").trim().split("\n");
+  assert.deepEqual(
+    played(),
+    Array(3).fill(
+      "--volume=29491 /usr/share/sounds/freedesktop/stereo/message.oga",
+    ),
+  );
   const tap = (name) => page.getByRole("button", { name, exact: true }).tap();
   await tap("Chat with Chuchote");
   await page.getByLabel("Message Chuchote").fill("Tomorrow?");
@@ -195,6 +212,8 @@ test("local proxy, SSE recovery, touch sleep, passive queue and chat", async (t)
   await mask.waitFor({ state: "detached" });
   await mask.waitFor();
   notice("welcome");
+  await page.waitForTimeout(100);
+  assert.equal(played().length, 3);
   event("person.arrived", kyla);
   await bubble.filter({ hasText: "welcome" }).waitFor();
   assert.equal(await mask.count(), 0);
@@ -205,6 +224,7 @@ test("local proxy, SSE recovery, touch sleep, passive queue and chat", async (t)
   notice("welcome");
   await page.waitForTimeout(200);
   assert.equal(await bubble.count(), 0);
+  assert.equal(played().length, 4);
   await page.setViewportSize({ width: 3840, height: 2160 });
   await page.goto(url + "?simulate");
   await tap("Family");
