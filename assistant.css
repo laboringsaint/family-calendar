@@ -1,0 +1,158 @@
+.companion {
+  position: absolute;
+  right: 13.2vw;
+  color: var(--accent);
+}
+.blackout {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  z-index: 99999;
+}
+.greeting,
+.conversation,
+.assistant-debug {
+  position: fixed;
+  z-index: 30;
+  background: var(--grain), #202925;
+  color: #fff9e9;
+  border: var(--line);
+  border-radius: 1.5vw;
+  box-shadow: 0 0.5vw 1.8vw #05090780;
+  padding: 1vw 1.5vw;
+  overflow-wrap: anywhere;
+}
+.greeting,
+.greeting * {
+  pointer-events: none;
+}
+.greeting {
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 2.35vw;
+  max-width: 68vw;
+  width: max-content;
+  line-height: 1.18;
+  animation-name: chalk-in, chalk-out;
+  animation-fill-mode: both, forwards;
+}
+.greeting.bottom {
+  bottom: 11vh;
+}
+.greeting.top {
+  top: 10vh;
+}
+.greeting.center {
+  top: 50%;
+  translate: 0 -50%;
+}
+.greeting:after {
+  content: "";
+  position: absolute;
+  left: 14%;
+  bottom: -0.58vw;
+  width: 1vw;
+  height: 1vw;
+  background: #202925;
+  border-right: var(--line);
+  border-bottom: var(--line);
+  transform: rotate(45deg);
+}
+.greeting span,
+.chat-row span {
+  display: block;
+  font:
+    700 1.55vw Caveat,
+    cursive;
+  color: #ffda80;
+}
+@keyframes chalk-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes chalk-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.conversation {
+  right: 2vw;
+  bottom: 10vh;
+  width: 36vw;
+  height: 58vh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  font-size: 1.55vw;
+}
+.chat-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65vw;
+}
+.chat-row span {
+  font-size: 2.1vw;
+  margin-right: auto;
+}
+.chat-row button {
+  border-radius: 1vw;
+  min-height: 3vw;
+  padding: 0 0.5vw;
+}
+.chat-row input,
+.chat-row select {
+  font: inherit;
+  color: inherit;
+  background: #17211d;
+  border: var(--line);
+  border-radius: 1vw;
+  padding: 0.4vw 0.65vw;
+  user-select: text;
+  touch-action: auto;
+}
+.chat-row input {
+  flex: 1;
+  min-width: 0;
+}
+.conversation [role="log"],
+.conversation p,
+.assistant-debug,
+.assistant-debug pre {
+  touch-action: pan-y;
+}
+.conversation [role="log"] {
+  overflow-y: auto;
+  min-height: 0;
+  margin: 0.75vw 0;
+}
+.conversation p {
+  margin: 0.5vw 0;
+  max-width: 88%;
+  white-space: pre-wrap;
+}
+.conversation .mine {
+  margin-left: auto;
+  color: #adead4;
+  text-align: right;
+}
+.assistant-debug {
+  font: 1vw monospace;
+  left: 1vw;
+  top: 1vh;
+  max-height: 85vh;
+  overflow: auto;
+  width: 25vw;
+}
+.assistant-debug pre {
+  white-space: pre-wrap;
+}
+.assistant-debug button {
+  display: inline-flex;
+  padding: 0.5vw;
+}

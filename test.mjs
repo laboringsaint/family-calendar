@@ -18,6 +18,9 @@ writeFileSync(
   '#!/bin/sh\nprintf "%s\\n" "$@" > "$DB_PATH.launch"\n',
   { mode: 0o700 },
 );
+// Keep regression tests independent of the user's local service and monitor.
+env.ASSISTANT_CONFIG = mockDir + "/assistant.json";
+writeFileSync(env.ASSISTANT_CONFIG, JSON.stringify({address:"http://127.0.0.1:1",standby:false}));
 env.PATH = mockDir + ":" + env.PATH;
 let server, browser;
 async function start() {

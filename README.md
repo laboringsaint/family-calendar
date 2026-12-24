@@ -16,6 +16,12 @@ Open **Stickers** at the bottom left and choose a category. Drag a sticker direc
 
 The board saves sticker positions separately for each displayed month in SQLite. A sticker on a sidebar line or adjacent-month date belongs to the displayed month. Changing themes leaves all placements intact. The animations respect the browser's reduced-motion setting.
 
+## Chuchote
+
+Tap the speech bubble beside Voice for text chat. See [Chuchote setup](ASSISTANT.md)
+for household profiles, context, presence-based standby, settings and diagnostics.
+The calendar also works when the local Chuchote service is offline.
+
 ## ChatGPT shortcut
 
 Tap **Voice** beside Fullscreen. On Ubuntu, install `wmctrl` and `xdotool` and set ChatGPT Desktop’s Start Voice Chat shortcut to **Ctrl + Alt + Shift + V**. Sign in and allow microphone access. The launcher uses the desktop user’s systemd session and requires XWayland access to the ChatGPT window.

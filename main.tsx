@@ -1,3 +1,4 @@
+import { Assistant, AssistantBoundary } from "./Assistant";
 import { Stickers } from "./Stickers";
 import { Flourish, ThemePicker, currentTheme } from "./themes";
 import { useState, useEffect, useRef } from "react";
@@ -466,6 +467,7 @@ function Board() {
           </button>
         )}
         <small>{state.warning}</small>
+        <AssistantBoundary><Assistant /></AssistantBoundary>
         <ChatLauncher />
         <button
           className="fullscreen"
