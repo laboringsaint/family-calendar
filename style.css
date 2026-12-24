@@ -404,9 +404,15 @@ small {
     radial-gradient(ellipse at 40% 30%, var(--surface), transparent 75%),
     var(--edge);
 }
-.theme-toggle {
+.board-actions {
   position: absolute;
   right: 0;
+  display: grid;
+  justify-items: end;
+  gap: 0.25vw;
+}
+.theme-toggle,
+.calendar-sync {
   border-radius: 2vw;
   padding: 0 0.8vw;
   font-size: 1.45vw;
@@ -564,4 +570,75 @@ small {
 }
 .chat-help a {
   color: #ffda80;
+}
+.calendar-sync:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .calendar-sync:disabled svg {
+    animation: sync-turn 1.4s linear infinite;
+  }
+}
+@keyframes sync-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.sync-announcement {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.sync-feedback {
+  position: absolute;
+  top: calc(100% + 0.4vw);
+  right: 0;
+  z-index: 6;
+  font-size: 1.55vw;
+  overflow-wrap: anywhere;
+}
+.sync-feedback:has(.sync-title) {
+  width: 31vw;
+  max-height: 60vh;
+  overflow-y: auto;
+  border: var(--line);
+  border-radius: 1.2vw;
+  background: var(--grain), #222624;
+  box-shadow: 0 0.5vw 1.6vw #0006;
+  padding: 0.8vw 1.2vw;
+}
+.sync-feedback,
+.sync-feedback * {
+  touch-action: pan-y;
+}
+.sync-feedback button {
+  position: absolute;
+  top: 0.45vw;
+  right: 0.45vw;
+}
+.sync-title {
+  padding-right: 2.6vw;
+  color: var(--accent);
+  min-height: 2.2vw;
+}
+.sync-result {
+  display: flex;
+  gap: 0.65vw;
+  margin-top: 0.5vw;
+  border-top: 1px solid #ffffff40;
+  padding-top: 0.5vw;
+}
+.sync-result svg {
+  flex: none;
+  margin-top: 0.3vw;
+  color: #83dfbc;
+}
+.sync-result svg.lucide-triangle-alert {
+  color: #ffab97;
+}
+.sync-result div div {
+  font-size: 1.3vw;
 }

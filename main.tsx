@@ -1,4 +1,5 @@
 import { Assistant, AssistantBoundary } from "./Assistant";
+import { CalendarSync } from "./CalendarSync";
 import { Stickers } from "./Stickers";
 import { Flourish, ThemePicker, currentTheme } from "./themes";
 import { useState, useEffect, useRef } from "react";
@@ -262,7 +263,10 @@ function Board() {
               </div>
               <Flourish theme={theme} right />
             </h1>
-            <ThemePicker theme={theme} choose={setTheme} />
+            <div className="board-actions">
+              <ThemePicker theme={theme} choose={setTheme} />
+              <CalendarSync />
+            </div>
           </header>
           <div className="week">
             {"Sunday Monday Tuesday Wednesday Thursday Friday Saturday"

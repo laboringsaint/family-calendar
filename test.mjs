@@ -2,7 +2,7 @@ import { checkStickers } from "./sticker-check.mjs";
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 const url = "http://127.0.0.1:4198",
@@ -19,8 +19,20 @@ writeFileSync(
   { mode: 0o700 },
 );
 // Keep regression tests independent of the user's local service and monitor.
+// Exercise the actual sync route without accessing a real Apple account.
+env.HOME = mockDir;
+const configDir = mockDir + "/.config/family-calendar";
+mkdirSync(configDir, { recursive: true });
+writeFileSync(
+  configDir + "/calendars.json",
+  JSON.stringify([{ provider: "apple", name: "Test iCloud", id: "/fixture/" }]),
+  { mode: 0o600 },
+);
 env.ASSISTANT_CONFIG = mockDir + "/assistant.json";
-writeFileSync(env.ASSISTANT_CONFIG, JSON.stringify({address:"http://127.0.0.1:1",standby:false}));
+writeFileSync(
+  env.ASSISTANT_CONFIG,
+  JSON.stringify({ address: "http://127.0.0.1:1", standby: false }),
+);
 env.PATH = mockDir + ":" + env.PATH;
 let server, browser;
 async function start() {
@@ -90,6 +102,7 @@ try {
     assert.equal(await board.getAttribute("data-theme"), "Classic");
     assert.equal(await page.locator(".tile").count(), 35);
     assert.equal(await page.locator(".tile button").first().innerText(), "29");
+    await checkCalendarSync(page);
     const launchUrl = url + "/api/desktop/chatgpt";
     assert.equal(
       (
@@ -337,4 +350,98 @@ try {
 } finally {
   server?.kill();
   await browser?.close();
+}
+
+async function checkCalendarSync(page) {
+  const path = "**/api/calendar/sync";
+  const button = page.getByRole("button", { name: "Sync calendars" });
+  const panel = page.locator(".sync-feedback");
+  const status = panel.getByRole("status");
+  const success = { provider: "Apple", name: "Home", ok: true, events: 1 };
+  const failure = {
+    provider: "Google",
+    name: "School",
+    ok: false,
+    stage: "import",
+    error: "Unavailable",
+  };
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const requests = [];
+  let reply = {
+    status: 200,
+    json: {
+      ok: true,
+      results: [success, { ...success, name: "Holidays", events: 0 }],
+    },
+  };
+  await page.route(path, async (route) => {
+    requests.push(route.request());
+    await gate;
+    if (!reply) return route.abort();
+    await route.fulfill(reply);
+  });
+  await button.tap();
+  await status.getByText("Syncing calendars…").waitFor({ state: "attached" });
+  assert.ok(await button.isDisabled());
+  assert.match(await button.innerText(), /Syncing/);
+  release();
+  await status.getByText("2 of 2 calendars synced").waitFor();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].method(), "POST");
+  assert.equal(requests[0].headers()["x-board-action"], "sync");
+  assert.equal(requests[0].postData(), null);
+  assert.match(await status.innerText(), /1 event imported/);
+  assert.match(await status.innerText(), /0 events imported/);
+  async function dismiss() {
+    assert.ok(await button.isEnabled());
+    await panel.getByRole("button", { name: "Dismiss sync results" }).tap();
+    await panel.locator(".sync-title").waitFor({ state: "detached" });
+  }
+  await dismiss();
+  reply = {
+    status: 502,
+    json: {
+      ok: false,
+      results: [
+        success,
+        failure,
+        { ...failure, name: "Trips", stage: "discovery" },
+      ],
+    },
+  };
+  await button.tap();
+  await status.getByText("1 of 3 calendars synced").waitFor();
+  const summary = await status.innerText();
+  for (const text of [
+    "Apple · Home",
+    "1 event imported",
+    "Google · School",
+    "Import failed — Unavailable",
+    "Discovery failed — Unavailable",
+  ])
+    assert.ok(summary.includes(text));
+  await dismiss();
+  for (const [response, expected] of [
+    [{ status: 409 }, "already running"],
+    [{ status: 403 }, "Sync denied"],
+    [{ status: 500, json: { error: "Missing settings" } }, "Missing settings"],
+    [{ status: 503, body: "Unavailable" }, "HTTP 503"],
+    [{ status: 200, json: { ok: false } }, "Couldn't confirm"],
+    [null, "Check the connection"],
+  ]) {
+    reply = response;
+    await button.tap();
+    await status.getByText(expected).waitFor();
+    await dismiss();
+  }
+  await page.unroute(path);
+  const response = page.waitForResponse(url + "/api/calendar/sync");
+  await button.tap();
+  assert.equal((await response).status(), 502);
+  await status.getByText("apple · Test iCloud").waitFor();
+  assert.match(await status.innerText(), /Discovery failed/);
+  await dismiss();
 }
