@@ -642,3 +642,57 @@ small {
 .sync-result div div {
   font-size: 1.3vw;
 }
+
+.day-events {
+  position: absolute;
+  inset: 3% 4% auto;
+  text-align: left;
+  font: 10.4cqw/1.12 "Patrick Hand";
+  color: var(--upcoming, #98dfc1);
+  pointer-events: none;
+  text-shadow: 0 1px 3px #151918;
+}
+.day-events > span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.day-events > span:nth-child(-n + 2) {
+  width: 72%;
+}
+.day-events em,
+.day-agenda span {
+  font-style: normal;
+  color: var(--accent);
+}
+.day-agenda {
+  position: absolute;
+  right: calc(100% + 1.4vw);
+  top: 0;
+  width: 18vw;
+  max-height: 100%;
+  overflow: auto;
+  text-align: left;
+  font: 1.75vw/1.15 "Patrick Hand";
+  overflow-wrap: anywhere;
+}
+.day-agenda,
+.day-agenda * {
+  touch-action: pan-y;
+}
+.day-agenda > div {
+  border-bottom: var(--line);
+  padding: 0.65vw 0;
+}
+.day-agenda span {
+  display: block;
+  font-size: 1.4vw;
+}
+
+.events-error {
+  position: absolute;
+  left: 12vw;
+  color: #ffab97;
+  font-size: 1.25vw;
+}

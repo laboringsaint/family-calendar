@@ -76,7 +76,7 @@ async function sync(): Promise<Report> {
   };
 }
 
-export function CalendarSync() {
+export function CalendarSync({ onRefresh }: { onRefresh: () => void }) {
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<Report>();
   const button = useRef<HTMLButtonElement>(null);
@@ -91,6 +91,7 @@ export function CalendarSync() {
         title: "Couldn’t confirm sync. Check the connection and try again.",
       });
     } finally {
+      onRefresh();
       setBusy(false);
     }
   }

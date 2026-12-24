@@ -7,7 +7,11 @@ If your service sets a custom path, export the same absolute path before importi
 
 No login is required to start the board. The importer contacts only selected
 providers. It does not publish events or handwriting. Imported events are
-available through SQLite and the local event API, with no chalkboard display.
+visible in the date tiles and available through SQLite and the local event API.
+Double-tap a date to read the complete list beside its writing area. The
+board refreshes after manual sync, on month changes, and every five minutes.
+Timed events use the household timezone from assistant.json (default America/New_York).
+All-day events keep their original calendar dates.
 
 ```bash
 cd ~/family-calendar

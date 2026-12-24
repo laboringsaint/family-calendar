@@ -1,4 +1,4 @@
-import { assistant } from "./assistant-api.mjs";
+import { assistant, boardEvents } from "./assistant-api.mjs";
 import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { syncSelectedCalendars } from "./sync.mjs";
@@ -26,6 +26,7 @@ const put = db.prepare("INSERT OR REPLACE INTO layers VALUES (?,?)");
 createServer(async (req, res) => {
   try {
     const path = req.url.split("?")[0];
+    if (path === "/api/board/events") return await boardEvents(req, res);
     if (path.startsWith("/api/v1/")) return await assistant(req, res, path);
     if (path === "/api/desktop/chatgpt") {
       const port = req.socket.localPort;

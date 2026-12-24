@@ -1,4 +1,5 @@
 import { Assistant, AssistantBoundary } from "./Assistant";
+import { useEvents, DayEvents, type Entry } from "./DayEvents";
 import { CalendarSync } from "./CalendarSync";
 import { Stickers } from "./Stickers";
 import { Flourish, ThemePicker, currentTheme } from "./themes";
@@ -43,6 +44,7 @@ function key(d: Date) {
   ].join("-");
 }
 function TileButton({
+  events,
   date,
   label,
   disabled,
@@ -51,6 +53,7 @@ function TileButton({
   open,
   className,
 }: {
+  events?: Entry[];
   date?: Date;
   label?: string;
   disabled: boolean;
@@ -121,6 +124,7 @@ function TileButton({
       {date && (
         <span className={`day-number ${className}`}>{date.getDate()}</span>
       )}
+      {events && <DayEvents entries={events} />}
       {selected && <strong>Tap to edit</strong>}
     </button>
   );
@@ -220,6 +224,8 @@ function Board() {
     5,
     Math.ceil((offset + new Date(y, m + 1, 0).getDate()) / 7),
   );
+  const {events,refresh,failed}=useEvents(key(new Date(y,m,1-offset)));
+  const agenda=zoom instanceof Date ? events[key(zoom)] : undefined;
   const ink = { color, size };
   const [theme, setTheme] = useState(currentTheme);
   const party = theme === "Kyla’s Bash";
@@ -265,7 +271,7 @@ function Board() {
             </h1>
             <div className="board-actions">
               <ThemePicker theme={theme} choose={setTheme} />
-              <CalendarSync />
+              <CalendarSync onRefresh={refresh} />
             </div>
           </header>
           <div className="week">
@@ -287,6 +293,7 @@ function Board() {
                   <Ink id={id} {...ink} disabled />
                   <TileButton
                     date={d}
+                    events={events[id]}
                     disabled={overlay}
                     selected={selected === id}
                     select={() =>
@@ -357,6 +364,7 @@ function Board() {
                   : zoom.ratio,
             }}
           >
+            {agenda && <DayEvents entries={agenda} expanded />}
             <h2>
               {zoom instanceof Date
                 ? zoom.toLocaleDateString("en-US", {
@@ -471,6 +479,7 @@ function Board() {
           </button>
         )}
         <small>{state.warning}</small>
+        {failed && <span role="status" className="events-error">Events unavailable</span>}
         <AssistantBoundary><Assistant /></AssistantBoundary>
         <ChatLauncher />
         <button

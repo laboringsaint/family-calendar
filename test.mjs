@@ -1,4 +1,5 @@
 import { checkStickers } from "./sticker-check.mjs";
+import { DatabaseSync } from "node:sqlite";
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -41,6 +42,14 @@ async function start() {
 }
 try {
   await start();
+  const database = new DatabaseSync(env.DB_PATH);
+  database.exec(`INSERT INTO calendars VALUES(1,'Home','kyla','America/New_York');
+    INSERT INTO calendar_imports VALUES(1,'apple','/fixture/',datetime('now'));
+    INSERT INTO events(calendar_id,title,source,time_zone,all_day,starts_at,ends_at,rrule) VALUES
+    (1,'School break','apple','America/New_York',1,'2026-12-20','2026-12-22',NULL),
+    (1,'Piano','apple','America/New_York',0,'2026-11-30T10:00:00','2026-11-30T11:00:00','FREQ=WEEKLY;COUNT=4'),
+    (1,'Dinner','apple','UTC',0,'2026-12-22T00:00:00','2026-12-22T05:00:00',NULL);`);
+  database.close();
   const legacy = [
     {
       color: "#fff",
@@ -167,12 +176,21 @@ try {
     const tile = page.getByRole("button", { name: "Edit " + id });
     // Click-only devices and changing selection without opening another date.
     const clickOnly = (button) => button.dispatchEvent("click", { detail: 1 });
+    await tile.getByText("+1 more").waitFor();
+    assert.match(await tile.innerText(), /School break/);
+    assert.match(await tile.innerText(), /Piano/);
+    assert.equal(
+      await page.locator('[aria-label="Edit 2026-12-22"] .day-events').count(),
+      0,
+    );
     await clickOnly(tile);
     await tile.getByText("Tap to edit").waitFor();
     await clickOnly(page.getByRole("button", { name: "Edit 2026-12-22" }));
     assert.equal(await tile.getAttribute("aria-pressed"), "false");
     await clickOnly(tile);
     await clickOnly(tile);
+    await page.locator(".day-agenda").getByText("7:00pm").waitFor();
+    assert.match(await page.locator(".day-agenda").innerText(), /Dinner/);
     await click("Done");
     // Native touch events alone, with finger drift and a slower second tap.
     const fingerTap = async (distance) =>

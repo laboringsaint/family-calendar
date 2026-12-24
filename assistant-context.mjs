@@ -71,10 +71,10 @@ function* occurrences(row, exceptions, limit) {
 
 export function context(
   db,
-  { people, timezone, person, days },
+  { people, timezone, person, days, boardStart },
   now = Date.now(),
 ) {
-  const today = local(now, timezone).slice(0, 10);
+  const today = boardStart ?? local(now, timezone).slice(0, 10);
   const last = date(wall(today) + days * day);
   const from = Date.parse(stamp(today + "T00:00:00", timezone)),
     to = Date.parse(stamp(last + "T00:00:00", timezone));
@@ -152,6 +152,32 @@ export function context(
   events.sort(
     (a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id),
   );
+  if (boardStart) {
+    // Group in the board zone. Midnight ends and all-day end dates are exclusive.
+    const byDate = {};
+    for (const { title, start, end, all_day } of events) {
+      const first = all_day ? start : local(Date.parse(start), timezone);
+      const final = all_day
+        ? date(wall(end) - day)
+        : local(Date.parse(end) - 1, timezone).slice(0, 10);
+      for (
+        let d = Math.max(wall(today), wall(first.slice(0, 10)));
+        d < wall(last) && date(d) <= final;
+        d += day
+      ) {
+        const key = date(d);
+        const time = all_day
+          ? ""
+          : first.startsWith(key)
+            ? first.slice(11, 16)
+            : "ongoing";
+        (byDate[key] ??= []).push({ title, time });
+      }
+    }
+    for (const entries of Object.values(byDate))
+      entries.sort((a, b) => a.time.localeCompare(b.time));
+    return byDate;
+  }
   const result = { timezone, people: profiles, events };
   return {
     ...result,

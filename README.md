@@ -108,4 +108,4 @@ Open http://127.0.0.1:4173/?input in Chromium and tap an Upcoming Dates line twi
 
 ## Calendar integration
 
-See the [SQLite and local API reference](CALENDAR.md) and [Google Calendar and iCloud import setup](IMPORT.md). Imports are optional and appear in SQLite only. Offline chalkboard operation requires no accounts.
+See the [SQLite and local API reference](CALENDAR.md) and [Google Calendar and iCloud import setup](IMPORT.md). Saved calendar events appear on the grid. Double-tap a date for the complete list beside its writing area. Offline chalkboard operation requires no accounts.

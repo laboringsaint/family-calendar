@@ -155,6 +155,30 @@ function getContext(context) {
   });
 }
 
+// The board can read calendar events even when Chuchote is disabled.
+export async function boardEvents(req, res) {
+  if (req.method !== "GET") return res.writeHead(405).end();
+  const boardStart = new URL(req.url, "http://localhost").searchParams.get(
+    "from",
+  );
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(boardStart) ||
+    !Number.isFinite(Date.parse(boardStart)) ||
+    new Date(boardStart).toISOString().slice(0, 10) !== boardStart
+  )
+    return res.writeHead(400).end();
+  if (workers >= 2) return res.writeHead(503).end();
+  const days = 42;
+  const timezone = config.timezone ?? defaults.timezone;
+  const result = await getContext({ boardStart, days, timezone, people: [] });
+  res
+    .writeHead(200, {
+      "Cache-Control": "no-store",
+      "Content-Type": "application/json",
+    })
+    .end(JSON.stringify(result));
+}
+
 export async function assistant(req, res, path) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Content-Type", "application/json");
