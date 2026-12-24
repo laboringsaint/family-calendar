@@ -298,7 +298,7 @@ try {
     for (const row of [0, 1])
       assert.ok(await hasInk("[data-layer=upcoming-" + row + "]"));
     for (const [panel, rows] of [
-      ["upcoming", 8],
+      ["upcoming", 20],
       ["emergency", 4],
     ]) {
       const lines = page
@@ -323,6 +323,18 @@ try {
         !(await hasInk("[data-layer=" + panel + "-" + (rows - 2) + "]")),
       );
     }
+    const rows = await page.locator("article:first-child .line").evaluateAll(
+      lines => lines.map(line => line.getBoundingClientRect().toJSON()),
+    );
+    const paper = await page.locator("article:first-child .paper").boundingBox();
+    assert.equal(rows.length, 20);
+    for (const row of rows) {
+      assert.ok(row.height >= 44);
+      assert.ok(row.top >= paper.y - 1 && row.bottom <= paper.y + paper.height + 1);
+      assert.ok(row.left >= paper.x - 1 && row.right <= paper.x + paper.width + 1);
+    }
+    assert.equal(rows[0].top, rows[10].top);
+    assert.ok(rows[9].right < rows[19].left);
     const session = await page.context().newCDPSession(page);
     await tile.dblclick();
     const { x, y } = await page.locator(".detail canvas").boundingBox();
@@ -353,10 +365,10 @@ try {
       assert.ok(stroke.points.length >= 2);
       assert.ok(stroke.points.at(-1)[1] > stroke.points[0][1]);
     }
-    for (const k of ["month-2026-12", "upcoming-7", "emergency-3"])
+    for (const k of ["month-2026-12", "upcoming-19", "emergency-3"])
       assert.ok(before[k].length);
     assert.deepEqual(before.upcoming, legacy);
-    assert.equal(before["upcoming-7"].length, width === 1920 ? 1 : 2);
+    assert.equal(before["upcoming-19"].length, width === 1920 ? 1 : 2);
     assert.equal(before["emergency-3"].length, width === 1920 ? 1 : 2);
     await page.close();
     server.kill();

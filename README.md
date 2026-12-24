@@ -8,6 +8,10 @@ In Day mode, tap anywhere on a date twice to open its writing surface. The first
 
 Use one browser window. The Node server listens on loopback only. Each completed stroke updates a local recovery queue until SQLite confirms the write. Keep the browser profile if a save warning is visible. To back up, close the browser after saves finish, stop the server, then copy board.sqlite and any matching -wal and -shm files together. The default database lives in this directory. Set DB_PATH to choose another location.
 
+Upcoming Dates shows 20 handwritten entries at once, with ten lines in each
+column. Double-tap any line to write in the enlarged editor and tap **Done**
+to return to the board. Entries stay visible across months.
+
 ## Themes and stickers
 
 Use **Theme** beside the month name to change the whole board. The browser remembers the selection across all months.

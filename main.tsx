@@ -320,7 +320,7 @@ function Board() {
                 {label}
               </h2>
               <div className="paper">
-                {Array.from({ length: i ? 4 : 8 }, (_, row) => {
+                {Array.from({ length: i ? 4 : 20 }, (_, row) => {
                   const id = (i ? "emergency" : "upcoming") + "-" + row;
                   const name = label + " · Line " + (row + 1);
                   function edit() {

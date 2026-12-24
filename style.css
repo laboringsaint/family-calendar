@@ -235,6 +235,23 @@ article h2:after {
   );
   margin: 0 0.35vw;
 }
+article:first-child .paper {
+  display: grid;
+  grid-template: repeat(10, 1fr) / repeat(2, 1fr);
+  grid-auto-flow: column;
+  column-gap: 0.8vw;
+  background: none;
+}
+article:first-child .line {
+  box-shadow: inset 0 -0.065vw #eeeeda4a;
+}
+article:first-child .paper::after {
+  content: "";
+  position: absolute;
+  inset: 0 50% 0 auto;
+  border-left: 0.065vw solid #eeeeda4a;
+  pointer-events: none;
+}
 article + article .paper {
   background-size: 100% 200%;
 }
