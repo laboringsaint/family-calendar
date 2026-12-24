@@ -1,6 +1,7 @@
 import { assistant } from "./assistant-api.mjs";
 import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
+import { syncSelectedCalendars } from "./sync.mjs";
 import { calendarApi } from "./calendar.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
@@ -8,6 +9,7 @@ import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 const voiceScript = fileURLToPath(new URL("./start-voice.sh", import.meta.url));
 let launchingVoice = false;
+let syncingCalendars = false;
 const db = new DatabaseSync(process.env.DB_PATH || "board.sqlite");
 db.exec(
   "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS layers(id TEXT PRIMARY KEY, strokes TEXT NOT NULL)",
@@ -57,6 +59,47 @@ createServer(async (req, res) => {
         },
       );
       return;
+    }
+    if (path === "/api/calendar/sync") {
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Content-Type", "application/json");
+      if (req.method !== "POST") {
+        res.setHeader("Allow", "POST");
+        return res.writeHead(405).end(JSON.stringify({ error: "Use POST" }));
+      }
+      const port = req.socket.localPort;
+      const origins = [
+        `http://127.0.0.1:${port}`,
+        `http://localhost:${port}`,
+      ];
+      if (
+        !origins.includes(req.headers.origin) ||
+        req.headers.origin !== "http://" + req.headers.host ||
+        req.headers["x-board-action"] !== "sync"
+      )
+        return res.writeHead(403).end(JSON.stringify({ error: "Forbidden" }));
+      if (syncingCalendars)
+        return res
+          .writeHead(409)
+          .end(JSON.stringify({ error: "Calendar sync already running" }));
+      syncingCalendars = true;
+      try {
+        const report = await syncSelectedCalendars(db);
+        return res
+          .writeHead(report.ok ? 200 : 502)
+          .end(JSON.stringify(report));
+      } catch (error) {
+        return res
+          .writeHead(500)
+          .end(
+            JSON.stringify({
+              ok: false,
+              error: error instanceof Error ? error.message : "Sync failed",
+            }),
+          );
+      } finally {
+        syncingCalendars = false;
+      }
     }
     const stickers = /^\/api\/board\/stickers\/(\d{4}-(?:0[1-9]|1[0-2]))$/.exec(
       path,

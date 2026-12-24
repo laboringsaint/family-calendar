@@ -64,8 +64,8 @@ npm run sync -- list apple
 Copy only the desired objects from the two listing commands into a single JSON
 array in `~/.config/family-calendar/calendars.json`. Use the exact IDs from
 your output. Check the Apple zone for floating times and all-day events.
-Google's calendar zone is used when supplied. Optional owner_id applies when
-the calendar is first created.
+Google's calendar zone is used when supplied. Set `owner_id` to assign or
+reassign an imported calendar; omit it to preserve the existing owner.
 
 ```json
 [
@@ -83,6 +83,12 @@ curl -s http://127.0.0.1:4173/api/calendar/calendars
 Repeat `npm run sync` to refresh. The importer is a one-shot command. To
 run hourly on Ubuntu after the first successful import, use this optional
 user timer from the project directory.
+
+The local board UI can also trigger a one-shot refresh with
+`POST /api/calendar/sync` and the `X-Board-Action: sync` header. The server
+uses the local selections and credentials; the browser never receives them.
+The same-origin endpoint returns per-calendar results, uses HTTP 502 for
+partial failures, and HTTP 409 if a refresh is already running.
 
 ```bash
 mkdir -p ~/.config/systemd/user

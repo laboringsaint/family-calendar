@@ -224,3 +224,21 @@ test("provider calendars cannot be modified using local event routes", async (t)
   await request("events/" + item.id, 403, { title: "Edit" }, "PATCH");
   assert.deepEqual(await request(range), [item]);
 });
+
+test("calendar sync endpoint requires POST and a same-origin action header", async (t) => {
+  await fixture(t);
+  const url = "http://127.0.0.1:4199/api/calendar/sync";
+  const method = await fetch(url);
+  assert.equal(method.status, 405);
+  assert.deepEqual(await method.json(), { error: "Use POST" });
+
+  const denied = await fetch(url, {
+    method: "POST",
+    headers: {
+      Origin: "https://example.com",
+      "x-board-action": "sync",
+    },
+  });
+  assert.equal(denied.status, 403);
+  assert.deepEqual(await denied.json(), { error: "Forbidden" });
+});

@@ -53,10 +53,25 @@ export async function google(client, refresh_token, request = fetch) {
   }));
 }
 
+export function isIanaTimeZone(zone) {
+  if (typeof zone !== "string" || !zone || /^[+-]/.test(zone)) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: zone });
+    return true;
+  } catch (error) {
+    if (error instanceof RangeError) return false;
+    throw error;
+  }
+}
 function validZone(zone) {
-  new Intl.DateTimeFormat("en", { timeZone: zone });
-  if (!zone || /^[+-]/.test(zone))
+  if (!isIanaTimeZone(zone))
     throw Error("Expected an IANA calendar zone");
+  return zone;
+}
+
+export function appleTimeZone(remoteZone, configuredZone) {
+  const zone = isIanaTimeZone(remoteZone) ? remoteZone : configuredZone;
+  if (!isIanaTimeZone(zone)) throw Error("Expected an IANA calendar zone");
   return zone;
 }
 function local(instant, zone) {
@@ -213,8 +228,6 @@ export async function apple(credentials, request = fetch) {
         appleEvents(
           await client.fetchCalendarObjects({
             calendar: c,
-            useMultiGet: false,
-            urlFilter: () => true,
           }),
           validZone(zone),
         ),
@@ -243,10 +256,12 @@ export function appleEvents(objects, fallback) {
     if (master.getFirstPropertyValue("status") === "CANCELLED") continue;
     const start = master.getFirstProperty("dtstart");
     const allDay = start.getFirstValue().isDate;
-    const zone = validZone(
+    const sourceZone =
       start.getParameter("tzid") ||
-        (start.getFirstValue().toString().endsWith("Z") ? "UTC" : fallback),
-    );
+      (start.getFirstValue().toString().endsWith("Z") ? "UTC" : fallback);
+    const zone = isIanaTimeZone(sourceZone)
+      ? sourceZone
+      : validZone(fallback);
     function fields(p) {
       const e = new ICAL.Event(p);
       if (e.startDate.isDate !== allDay)

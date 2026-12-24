@@ -1,5 +1,6 @@
 // The network read and parsing finish before the short write transaction.
 export function saveSnapshot(db, provider, calendar, rows) {
+  const hasOwnerId = Object.hasOwn(calendar, "owner_id");
   const { name, id, zone, owner_id = null } = calendar;
   if (!id || !name || !zone) throw Error("Missing calendar metadata");
   new Intl.DateTimeFormat("en", { timeZone: zone });
@@ -17,12 +18,18 @@ export function saveSnapshot(db, provider, calendar, rows) {
           "INSERT INTO calendars(name,time_zone,owner_id) VALUES(?,?,?) RETURNING id",
         )
         .get(name, zone, owner_id).id;
-    if (link)
-      db.prepare("UPDATE calendars SET name=?, time_zone=? WHERE id=?").run(
-        name,
-        zone,
-        calendarId,
-      );
+    if (link) {
+      if (hasOwnerId)
+        db.prepare(
+          "UPDATE calendars SET name=?, time_zone=?, owner_id=? WHERE id=?",
+        ).run(name, zone, owner_id, calendarId);
+      else
+        db.prepare("UPDATE calendars SET name=?, time_zone=? WHERE id=?").run(
+          name,
+          zone,
+          calendarId,
+        );
+    }
     db.prepare(
       `INSERT INTO calendar_imports(calendar_id,provider,remote_id,synced_at) VALUES(?,?,?,?)
     ON CONFLICT(calendar_id) DO UPDATE SET synced_at=excluded.synced_at`,
