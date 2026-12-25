@@ -1,3 +1,4 @@
+import { Angel, Isaac, Portrait } from "./FamilyHeads";
 import { memo } from "react";
 const cream = "#fff3d9",
   pink = "#ff94b6",
@@ -649,6 +650,14 @@ export const sets = {
     Rainbow,
     Sleepy: Sleep,
     Kitty: Pet,
+  },
+  Family: {
+    Kyla: () => <Portrait name="Kyla" />,
+    Isaac,
+    Kaylyn: () => <Portrait name="Kaylyn" />,
+    Kami: () => <Portrait name="Kami" />,
+    Amelia: () => <Portrait name="Amelia" />,
+    Angel,
   },
   "Big days": {
     Birthday: Cake,

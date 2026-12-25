@@ -27,12 +27,33 @@ export async function checkStickers(page, width) {
   await tap("Sticker basket");
   for (const name of [
     "Favorites",
+    "Family",
     "Big days",
     "Holidays",
     "Everyday",
     "Trips & plans",
   ]) {
     await tap(name);
+    if (name === "Family") {
+      for (const person of [
+        "Kyla",
+        "Isaac",
+        "Kaylyn",
+        "Kami",
+        "Amelia",
+        "Angel",
+      ])
+        assert.equal(
+          await button("Place " + person)
+            .locator("svg")
+            .count(),
+          1,
+        );
+      if (width === 1920)
+        await page
+          .locator(".basket")
+          .screenshot({ path: "/tmp/family-basket.png" });
+    }
     if (width === 1920)
       await page.screenshot({
         path: "/tmp/basket-" + name.split(" ")[0] + ".png",
@@ -62,6 +83,13 @@ export async function checkStickers(page, width) {
   await drag("Move Flight", 0.5, 0.955);
   await count(1);
   await drag("Move Disney vacation", 0.5, 0.955);
+  await count(0);
+  await page.waitForFunction(() => !localStorage.getItem("stickers:2026-12"));
+  await tap("Sticker basket");
+  await tap("Family");
+  await drag("Place Angel", 0.35, 0.4);
+  await count(1);
+  await drag("Move Angel", 0.5, 0.955);
   await count(0);
   await page.waitForFunction(() => !localStorage.getItem("stickers:2026-12"));
   await client.detach();
