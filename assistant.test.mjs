@@ -57,13 +57,14 @@ test("context filters owners, applies exceptions, preserves local time and stabl
   db.close();
 });
 
-test("local proxy, SSE recovery, touch sleep, passive queue and chat", async (t) => {
+test("local proxy, SSE recovery, always-on display, passive queue and chat", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "chuchote-"));
   const file = join(dir, "test.sqlite"),
     config = join(dir, "assistant.json");
   seed(file).close();
   let stream,
     chat,
+    transcriptionBytes,
     polls = 0;
   const kyla = {
     present: true,
@@ -89,6 +90,11 @@ test("local proxy, SSE recovery, touch sleep, passive queue and chat", async (t)
           text: "<em>Two events</em>",
         }),
       );
+    } else if (req.url === "/api/v1/transcribe") {
+      const parts = [];
+      for await (const part of req) parts.push(part);
+      transcriptionBytes = Buffer.concat(parts);
+      res.end(JSON.stringify({ text: "Tomorrow?" }));
     } else res.end('{"status":"ok","camera_available":true}');
   });
   mock.listen(0, "127.0.0.1");
@@ -98,7 +104,6 @@ test("local proxy, SSE recovery, touch sleep, passive queue and chat", async (t)
     JSON.stringify({
       address: "http://127.0.0.1:" + mock.address().port,
       timeoutMs: 600,
-      standby: false,
       durationMs: 550,
       minMs: 100,
       fadeInMs: 10,
@@ -134,6 +139,10 @@ test("local proxy, SSE recovery, touch sleep, passive queue and chat", async (t)
   const url = "http://127.0.0.1:4196/";
   const path = url + "api/v1/assistant/context";
   assert.equal(
+    (await (await fetch(url + "api/v1/assistant/settings")).json()).standby,
+    false,
+  );
+  assert.equal(
     (await fetch(url + "api/v1/assistant/sound", { method: "POST" })).status,
     403,
   );
@@ -147,10 +156,49 @@ test("local proxy, SSE recovery, touch sleep, passive queue and chat", async (t)
     (await fetch(url + "api/v1/assistant/display", { method: "POST" })).status,
     403,
   );
-  browser = await chromium.launch({ channel: "chrome" });
+  browser = await chromium.launch(
+    process.env.CHROME_EXECUTABLE
+      ? { executablePath: process.env.CHROME_EXECUTABLE }
+      : { channel: "chrome" },
+  );
   const page = await browser.newPage({
     viewport: { width: 1920, height: 1080 },
     hasTouch: true,
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }),
+      },
+    });
+    class FakeMediaRecorder {
+      static isTypeSupported(type) {
+        return type === "audio/webm;codecs=opus";
+      }
+      state = "inactive";
+      mimeType;
+      ondataavailable;
+      onerror;
+      onstop;
+      constructor(_stream, options) {
+        this.mimeType = options.mimeType;
+      }
+      start() {
+        this.state = "recording";
+      }
+      stop() {
+        this.state = "inactive";
+        this.ondataavailable?.({
+          data: new Blob(["fake audio"], { type: this.mimeType }),
+        });
+        this.onstop?.();
+      }
+    }
+    Object.defineProperty(window, "MediaRecorder", {
+      configurable: true,
+      value: FakeMediaRecorder,
+    });
   });
   page.setDefaultTimeout(4500);
   const errors = [];
@@ -192,28 +240,33 @@ test("local proxy, SSE recovery, touch sleep, passive queue and chat", async (t)
     ),
   );
   const tap = (name) => page.getByRole("button", { name, exact: true }).tap();
-  await tap("Chat with Chuchote");
-  await page.getByLabel("Message Chuchote").fill("Tomorrow?");
+  await tap("Chat with Kiesha");
+  assert.equal(await page.locator(".chat-compose input").count(), 0);
+  await tap("Listen for dictation");
+  await tap("Stop listening");
+  await page.getByText("Tomorrow?", { exact: true }).waitFor();
+  assert.equal(transcriptionBytes.toString(), "fake audio");
   await tap("Send message");
   await page.getByText("<em>Two events</em>").waitFor();
+  assert.equal(await page.locator(".conversation em").count(), 0);
+  assert.equal(chat.message, "Tomorrow?");
   assert.equal(chat.person_id, "kyla");
   await tap("New conversation");
-  await tap("Close Chuchote");
+  await tap("Close Kiesha");
   event("presence.changed", absent);
   await debug.filter({ hasText: '"present": false' }).waitFor();
   await page.mouse.move(1000, 1030);
   await page.mouse.down();
-  await page.waitForTimeout(850);
   const mask = page.locator(".blackout");
+  await page.waitForTimeout(850);
   assert.equal(await mask.count(), 0);
   await page.mouse.up();
-  await mask.waitFor();
   await page.touchscreen.tap(900, 600);
-  await mask.waitFor({ state: "detached" });
-  await mask.waitFor();
+  await page.waitForTimeout(850);
+  assert.equal(await mask.count(), 0);
   notice("welcome");
   await page.waitForTimeout(100);
-  assert.equal(played().length, 3);
+  assert.equal(played().length, 4);
   event("person.arrived", kyla);
   await bubble.filter({ hasText: "welcome" }).waitFor();
   assert.equal(await mask.count(), 0);
@@ -228,18 +281,22 @@ test("local proxy, SSE recovery, touch sleep, passive queue and chat", async (t)
   await page.setViewportSize({ width: 3840, height: 2160 });
   await page.goto(url + "?simulate");
   await tap("Family");
-  await tap("Chat with Chuchote");
+  await tap("Chat with Kiesha");
   assert.equal(await page.getByLabel("Speaking as").inputValue(), "");
-  await page.getByLabel("Message Chuchote").fill("Anyone?");
+  await tap("Listen for dictation");
+  await tap("Stop listening");
+  await page.getByText("Tomorrow?", { exact: true }).waitFor();
   await tap("Send message");
   await page.getByText("<em>Two events</em>").waitFor();
   assert.equal(chat.person_id, undefined);
   await page.getByLabel("Speaking as").selectOption("isaac");
-  await page.getByLabel("Message Chuchote").fill("For me?");
+  await tap("Listen for dictation");
+  await tap("Stop listening");
+  await page.getByText("Tomorrow?", { exact: true }).waitFor();
   await tap("Send message");
   await page.getByText("<em>Two events</em>").waitFor();
   assert.equal(chat.person_id, "isaac");
-  await tap("Close Chuchote");
+  await tap("Close Kiesha");
   await tap("Guest");
   await tap("Greeting");
   await bubble.filter({ hasText: "Good morning" }).waitFor();

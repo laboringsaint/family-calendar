@@ -212,6 +212,7 @@ export function connect(
     clearTimeout(idle);
     if (
       !c.display ||
+      !c.standby ||
       hidden ||
       status.display === "waking" ||
       contacts.size ||

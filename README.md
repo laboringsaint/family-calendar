@@ -23,7 +23,7 @@ The board saves sticker positions separately for each displayed month in SQLite.
 ## Chuchote
 
 Tap the speech bubble beside Voice for text chat. See [Chuchote setup](ASSISTANT.md)
-for household profiles, context, presence-based standby, settings and diagnostics.
+for household profiles, context, presence-aware display behavior, settings and diagnostics.
 The calendar also works when the local Chuchote service is offline.
 
 ## ChatGPT shortcut

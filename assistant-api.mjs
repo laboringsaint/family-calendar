@@ -16,7 +16,7 @@ const defaults = {
   reminders: true,
   chat: true,
   display: true,
-  standby: true,
+  standby: false,
   timeoutMs: 120000,
   wakeMs: 1500,
   durationMs: 6000,
@@ -197,7 +197,7 @@ export async function assistant(req, res, path) {
   const action = path.slice("/api/v1/".length);
   if (
     req.method !==
-    (["chat", "assistant/display", "assistant/sound"].includes(action)
+    (["chat", "transcribe", "assistant/display", "assistant/sound"].includes(action)
       ? "POST"
       : "GET")
   )
@@ -251,11 +251,13 @@ export async function assistant(req, res, path) {
     return send({ confirmed: await pendingPower });
   }
   if (new URL(config.address).port === String(port)) return fail(503);
-  if (!["events", "health", "presence", "chat"].includes(action))
+  if (!["events", "health", "presence", "chat", "transcribe"].includes(action))
     return fail(404);
   let body;
-  if (action === "chat") {
+  if (action === "chat" || action === "transcribe") {
     if (!config.chat) return fail(403);
+  }
+  if (action === "chat") {
     const parts = [];
     let size = 0;
     for await (const chunk of req) {
@@ -282,13 +284,28 @@ export async function assistant(req, res, path) {
     } catch {
       return fail(400);
     }
+  } else if (action === "transcribe") {
+    const contentType = req.headers["content-type"]
+      ?.split(";", 1)[0]
+      .trim()
+      .toLowerCase();
+    if (!["audio/webm", "audio/mp4"].includes(contentType)) return fail(415);
+    const parts = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > 10 * 1024 * 1024) return fail(413);
+      parts.push(chunk);
+    }
+    if (!size) return fail(400);
+    body = Buffer.concat(parts);
   }
   const stream = action === "events";
   const controller = new AbortController();
   res.on("close", () => controller.abort());
   const timer = setTimeout(
     () => controller.abort(),
-    action === "chat" ? 90000 : 8000,
+    ["chat", "transcribe"].includes(action) ? 90000 : 8000,
   );
   try {
     const response = await fetch(config.address + path, {
@@ -296,7 +313,9 @@ export async function assistant(req, res, path) {
       body,
       headers: stream
         ? { Accept: "text/event-stream" }
-        : { "Content-Type": "application/json" },
+        : action === "transcribe"
+          ? { "Content-Type": req.headers["content-type"] }
+          : { "Content-Type": "application/json" },
       signal: controller.signal,
       redirect: "error",
     });

@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState, Component, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { MessageCircle, SendHorizontal, X, MessagesSquare } from "lucide-react";
+import {
+  MessageCircle,
+  SendHorizontal,
+  X,
+  MessagesSquare,
+  Mic,
+  MicOff,
+} from "lucide-react";
 import {
   connect,
   request,
@@ -45,7 +52,7 @@ function Bubble({ n, c }: { n: Notice; c: Settings }) {
         animationDelay: "0ms," + (n.duration_ms + c.fadeInMs) + "ms",
       }}
     >
-      <span>Chuchote</span>
+      <span>Kiesha</span>
       {n.text}
     </div>
   );
@@ -78,7 +85,7 @@ function Companion({ c }: { c: Settings }) {
       {c.chat && (
         <button
           className="companion"
-          aria-label="Chat with Chuchote"
+          aria-label="Chat with Kiesha"
           onClick={() => toggle(!open)}
         >
           <MessageCircle />
@@ -165,10 +172,46 @@ function Chat({
   const [input, edit] = useState("");
   const [loading, wait] = useState(false);
   const [failure, error] = useState(false);
+  const [dictating, setDictating] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [requestingMic, setRequestingMic] = useState(false);
+  const [dictationError, setDictationError] = useState("");
+  const captureGeneration = useRef(0);
+  const openRef = useRef(open);
+  openRef.current = open;
   const id = useRef("");
   const pending = useRef<AbortController | null>(null);
   const log = useRef<HTMLDivElement>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const stream = useRef<MediaStream | null>(null);
+  const chunks = useRef<Blob[]>([]);
+  const transcription = useRef<AbortController | null>(null);
+  const stopTimer = useRef<number | undefined>(undefined);
+  function cancelDictation() {
+    captureGeneration.current++;
+    if (stopTimer.current !== undefined) {
+      clearTimeout(stopTimer.current);
+      stopTimer.current = undefined;
+    }
+    const active = recorder.current;
+    recorder.current = null;
+    if (active) {
+      active.ondataavailable = null;
+      active.onerror = null;
+      active.onstop = null;
+      if (active.state !== "inactive") active.stop();
+    }
+    stream.current?.getTracks().forEach((track) => track.stop());
+    stream.current = null;
+    transcription.current?.abort();
+    transcription.current = null;
+    chunks.current = [];
+    setDictating(false);
+    setTranscribing(false);
+    setRequestingMic(false);
+  }
   function reset() {
+    cancelDictation();
     pending.current?.abort();
     pending.current = null;
     id.current = crypto.randomUUID();
@@ -182,11 +225,151 @@ function Chat({
     return () => pending.current?.abort();
   }, [person]);
   useEffect(() => {
+    if (!open) cancelDictation();
+  }, [open]);
+  useEffect(
+    () => () => {
+      const active = recorder.current;
+      recorder.current = null;
+      if (active) {
+        active.ondataavailable = null;
+        active.onerror = null;
+        active.onstop = null;
+        if (active.state !== "inactive") active.stop();
+      }
+      stream.current?.getTracks().forEach((track) => track.stop());
+      transcription.current?.abort();
+      if (stopTimer.current !== undefined) clearTimeout(stopTimer.current);
+    },
+    [],
+  );
+  useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [history, loading, open]);
+  }, [history, loading, open, input]);
+  async function listen() {
+    if (dictating) {
+      recorder.current?.stop();
+      return;
+    }
+    if (loading || transcribing || requestingMic) return;
+    setDictationError("");
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      setDictationError("Audio recording isn’t supported in this browser.");
+      return;
+    }
+    const mimeType = [
+      "audio/webm;codecs=opus",
+      "audio/webm",
+      "audio/mp4",
+    ].find((type) => MediaRecorder.isTypeSupported(type));
+    if (!mimeType) {
+      setDictationError("This browser can’t record audio for local dictation.");
+      return;
+    }
+    const generation = ++captureGeneration.current;
+    setRequestingMic(true);
+    let capture: MediaRecorder | null = null;
+    try {
+      const audioStream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+      });
+      if (generation !== captureGeneration.current || !openRef.current || loading) {
+        audioStream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      setRequestingMic(false);
+      stream.current = audioStream;
+      chunks.current = [];
+      const activeCapture = new MediaRecorder(audioStream, { mimeType });
+      capture = activeCapture;
+      recorder.current = activeCapture;
+      activeCapture.ondataavailable = (event) => {
+        if (event.data.size) chunks.current.push(event.data);
+      };
+      activeCapture.onerror = () => {
+        setDictationError("Microphone recording failed. Please try again.");
+      };
+      activeCapture.onstop = async () => {
+        if (stopTimer.current !== undefined) {
+          clearTimeout(stopTimer.current);
+          stopTimer.current = undefined;
+        }
+        recorder.current = null;
+        stream.current?.getTracks().forEach((track) => track.stop());
+        stream.current = null;
+        setDictating(false);
+        const audio = new Blob(chunks.current, { type: activeCapture.mimeType });
+        chunks.current = [];
+        if (!audio.size) {
+          setDictationError("No audio was recorded. Please try again.");
+          return;
+        }
+        if (audio.size > 10 * 1024 * 1024) {
+          setDictationError("That recording was too long. Please try again.");
+          return;
+        }
+        setTranscribing(true);
+        const controller = new AbortController();
+        transcription.current = controller;
+        try {
+          const result = await request("transcribe", {
+            method: "POST",
+            headers: {
+              ...headers,
+              "Content-Type": audio.type.split(";")[0],
+            },
+            body: audio,
+            signal: AbortSignal.any([
+              controller.signal,
+              AbortSignal.timeout(95000),
+            ]),
+          });
+          if (controller.signal.aborted) return;
+          if (typeof result?.text !== "string")
+            throw Error("Invalid transcription response");
+          if (!result.text.trim()) {
+            setDictationError("I didn’t hear any words. Please try again.");
+            return;
+          }
+          edit(result.text.trim().slice(0, 4000));
+          setDictationError("");
+        } catch {
+          if (!controller.signal.aborted)
+            setDictationError(
+              "Couldn’t transcribe the recording locally. Please try again.",
+            );
+        } finally {
+          if (!controller.signal.aborted) setTranscribing(false);
+          if (transcription.current === controller)
+            transcription.current = null;
+        }
+      };
+      activeCapture.start(250);
+      setDictating(true);
+      stopTimer.current = window.setTimeout(() => {
+        setDictationError("Recording limit reached.");
+        recorder.current?.stop();
+      }, 60000);
+    } catch {
+      if (capture) {
+        capture.ondataavailable = null;
+        capture.onerror = null;
+        capture.onstop = null;
+        if (capture.state !== "inactive") capture.stop();
+      }
+      stream.current?.getTracks().forEach((track) => track.stop());
+      stream.current = null;
+      recorder.current = null;
+      setDictating(false);
+      setRequestingMic(false);
+      setDictationError(
+        "Couldn’t access the microphone. Check browser permission and try again.",
+      );
+    }
+  }
   async function send() {
     const message = input.trim();
-    if (!message || loading) return;
+    if (!message || loading || dictating || transcribing) return;
     const controller = (pending.current = new AbortController());
     edit("");
     wait(true);
@@ -231,7 +414,7 @@ function Chat({
     <div
       className="conversation"
       role="dialog"
-      aria-label="Chuchote"
+      aria-label="Kiesha"
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.stopPropagation();
@@ -240,7 +423,7 @@ function Chat({
       }}
     >
       <div className="chat-row">
-        <span>Chuchote</span>
+        <span>Kiesha</span>
         <select
           aria-label="Speaking as"
           value={person ?? ""}
@@ -262,7 +445,7 @@ function Chat({
         >
           <MessagesSquare /> New
         </button>
-        <button aria-label="Close Chuchote" onClick={close}>
+        <button aria-label="Close Kiesha" onClick={close}>
           <X />
         </button>
       </div>
@@ -277,30 +460,49 @@ function Chat({
         ))}
         {loading && <p>Thinking…</p>}
         {failure && (
-          <p role="alert">Couldn’t reach Chuchote. Try sending again.</p>
+          <p role="alert">Couldn’t reach Kiesha. Try sending again.</p>
         )}
       </div>
-      <form
-        className="chat-row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send();
-        }}
-      >
-        <input
-          aria-label="Message Chuchote"
-          placeholder="Write a message…"
-          inputMode="text"
-          enterKeyHint="send"
-          maxLength={4000}
-          value={input}
-          disabled={loading}
-          onChange={(e) => edit(e.target.value)}
-        />
-        <button aria-label="Send message" disabled={loading || !input.trim()}>
-          <SendHorizontal />
-        </button>
-      </form>
+      <div className="chat-compose">
+        <div
+          className="dictation-preview"
+          aria-label="Dictated message"
+          role="status"
+          aria-live="polite"
+        >
+          {input || "Tap Listen and speak your question."}
+        </div>
+        <div className="chat-actions">
+          <span role="status" aria-live="polite">
+            {dictating
+              ? "Listening… tap Stop when you’re done."
+              : transcribing
+                ? "Transcribing on this device…"
+                : requestingMic
+                  ? "Waiting for microphone permission…"
+                  : "Dictation is transcribed on this device."}
+          </span>
+          {dictationError && <span role="alert">{dictationError}</span>}
+          <button
+            aria-label={dictating ? "Stop listening" : "Listen for dictation"}
+            disabled={loading || transcribing || requestingMic}
+            onClick={() => void listen()}
+          >
+            {dictating ? <MicOff /> : <Mic />}
+            {dictating ? "Stop" : "Listen"}
+          </button>
+          <button
+            aria-label="Send message"
+            disabled={
+              loading || dictating || transcribing || requestingMic || !input.trim()
+            }
+            onClick={() => void send()}
+          >
+            <SendHorizontal />
+            Send
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

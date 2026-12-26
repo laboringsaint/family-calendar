@@ -105,7 +105,6 @@
   min-height: 3vw;
   padding: 0 0.5vw;
 }
-.chat-row input,
 .chat-row select {
   font: inherit;
   color: inherit;
@@ -116,9 +115,45 @@
   user-select: text;
   touch-action: auto;
 }
-.chat-row input {
-  flex: 1;
+.chat-compose {
+  display: grid;
+  gap: 0.6vw;
   min-width: 0;
+}
+.dictation-preview {
+  min-height: 3.2em;
+  max-height: 7em;
+  overflow-y: auto;
+  border: var(--line);
+  border-radius: 1vw;
+  padding: 0.55vw 0.75vw;
+  color: #fff9e9;
+  background: #17211d;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  touch-action: pan-y;
+}
+.chat-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5vw;
+}
+.chat-actions [role="status"],
+.chat-actions [role="alert"] {
+  flex: 1 1 100%;
+  font-size: 1.1vw;
+}
+.chat-actions [role="alert"] {
+  color: #ffb2a8;
+}
+.chat-actions button {
+  min-width: max(48px, 3vw);
+  min-height: max(48px, 3vw);
+  border: var(--line);
+  border-radius: 1vw;
+  padding: 0.3vw 0.8vw;
+  touch-action: manipulation;
 }
 .conversation [role="log"],
 .conversation p,

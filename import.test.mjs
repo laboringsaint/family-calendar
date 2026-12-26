@@ -194,6 +194,42 @@ test("import refresh updates explicit owners and preserves omitted owners", () =
   assert.equal(getOwner(), null);
   db.close();
 });
+test("Apple refresh removes events deleted from the remote calendar", () => {
+  const db = new DatabaseSync(":memory:");
+  calendarApi(db);
+  const removedEvent = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:removed
+SUMMARY:Removed event
+DTSTART;TZID=America/New_York:20260302T090000
+DTEND;TZID=America/New_York:20260302T100000
+END:VEVENT
+END:VCALENDAR`.replaceAll("\n", "\r\n");
+  saveSnapshot(
+    db,
+    "apple",
+    calendar,
+    appleEvents([{ data: ics }, { data: removedEvent }], zone),
+  );
+  assert.equal(db.prepare("SELECT count(*) AS count FROM events").get().count, 2);
+
+  saveSnapshot(db, "apple", calendar, appleEvents([{ data: ics }], zone));
+
+  assert.deepEqual(
+    db
+      .prepare("SELECT title FROM events ORDER BY title")
+      .all()
+      .map((row) => row.title),
+    ["Practice"],
+  );
+  assert.equal(
+    db.prepare("SELECT count(*) AS count FROM recurrence_exceptions").get()
+      .count,
+    2,
+  );
+  db.close();
+});
 test("sync runner reports per-calendar results and imports successes", async (t) => {
   const configDir = mkdtempSync(join(tmpdir(), "family-calendar-sync-"));
   t.after(() => rmSync(configDir, { recursive: true, force: true }));

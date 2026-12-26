@@ -57,7 +57,7 @@ Example with an optional birthday, chalk color and additional calendar link
 | queueLimit | 5 | Maximum waiting messages, 1–30. Reminders go first |
 | display | true | Enable presence management and browser screen wake lock |
 | timeoutMs | 120000 | Absence period after the last contact |
-| standby | true | Try GNOME power management before relying on the black screen |
+| standby | false | Keep the board visible when nobody is present. Set true to enable the blackout and try GNOME display power management |
 | wakeMs | 1500 | Allow the display to settle after a confirmed power-on |
 
 Use milliseconds up to one day. Keep the Surface clock synchronized.
@@ -125,20 +125,22 @@ The backend uses busctl on the desktop user's bus to read, set and verify
 [GNOME Mutter PowerSaveMode](https://raw.githubusercontent.com/GNOME/mutter/main/data/dbus-interfaces/org.gnome.Mutter.DisplayConfig.xml).
 Mode 1 requests standby across the session's displays and 0 requests wake.
 Unsupported (-1) is left alone. A confirmed compositor state cannot guarantee
-that the TV cut power. Set standby false if HDMI wake is unreliable.
-Blackout is simulated sleep covering the browser viewport. Use Fullscreen
-to cover GNOME and browser chrome. No OS suspend or TV power-off command
-is sent. Configure Ubuntu's own idle lock and automatic suspend appropriately
-for a continuously running device. Keep one calendar tab visible.
+that the TV cut power. Standby is disabled by default: the board stays visible
+and does not request display sleep. Set standby true to enable the browser
+blackout and GNOME power-management requests. Blackout covers only the browser
+viewport; use Fullscreen to cover GNOME and browser chrome. No OS suspend or TV
+power-off command is sent. Configure Ubuntu's own idle lock and automatic
+suspend appropriately for a continuously running device. Keep one calendar tab
+visible.
 
 1. On the Surface check diagnostics for connected SSE, current health and
    people. Check a personal and shared event via curl.
-2. Temporarily set timeoutMs to 10000. Leave camera view. Check the TV power
-   indicator and diagnostics, then approach again. Check that the complete
+2. With standby false, leave camera view and verify the board remains visible.
+   If testing standby true, temporarily set timeoutMs to 10000 and check the TV
+   power indicator and diagnostics, then approach again and verify the complete
    greeting is visible. Test touch wake and a long multi-finger stroke.
-3. Repeat with standby false to compare blackout. Check guest and multiple
-   identities in chat, Voice, and reconnect after restarting Chuchote.
-   Restore the usual timeout.
+3. Check guest and multiple identities in chat, Voice, and reconnect after
+   restarting Chuchote. Restore the usual timeout.
 
 ## Development
 
