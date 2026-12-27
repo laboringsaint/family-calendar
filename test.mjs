@@ -72,7 +72,7 @@ try {
       hasTouch: true,
     });
     page.setDefaultTimeout(4000);
-    await page.clock.setFixedTime(new Date(2026, 11, 21));
+    await page.clock.install({ time: new Date(2026, 11, 21) });
     await page.goto(url + "?input");
     const click = (name) =>
       page.getByRole("button", { name, exact: true }).click();
@@ -387,6 +387,7 @@ try {
     const session = await page.context().newCDPSession(page);
     await tile.dblclick();
     const { x, y } = await page.locator(".detail canvas").boundingBox();
+    await page.clock.fastForward(120_000);
     for (const type of ["touchStart", "touchMove", "touchEnd"]) {
       await session.send("Input.dispatchTouchEvent", {
         type,
@@ -401,7 +402,11 @@ try {
       });
     }
     assert.match(await page.locator("output").innerText(), /touchmove/);
-    await click("Done");
+    await page.clock.fastForward(175_000);
+    assert.equal(await page.locator(".detail").count(), 1);
+    await page.mouse.move(x + 100, y + 100);
+    await page.clock.fastForward(6_000);
+    await page.locator(".detail").waitFor({ state: "detached" });
     await click("Next month");
     assert.match(await page.locator("h1").innerText(), /January/);
     await click("Today");

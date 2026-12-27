@@ -199,6 +199,35 @@ function Board() {
   const [selected, setSelected] = useState<string>();
   const [editingAppleEvent, setEditingAppleEvent] = useState<number>();
   useEffect(() => setSelected(undefined), [month, overlay, zoom]);
+  useEffect(() => {
+    if (!(zoom instanceof Date)) return;
+    let timer: number;
+    function resetIdleTimer() {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        // Leave an unsaved event draft or an Apple upload alone.
+        if (document.querySelector("dialog.review[open]")) resetIdleTimer();
+        else setZoom(undefined);
+      }, 3 * 60_000);
+    }
+    function activity(event: Event) {
+      if (event instanceof PointerEvent && event.type === "pointermove" && !event.buttons)
+        return;
+      resetIdleTimer();
+    }
+    // Capture toolbar actions and both input streams supported by Ink.
+    const inputs = [
+      "pointerdown", "pointermove", "pointerup",
+      "touchstart", "touchmove", "touchend", "keydown", "click",
+    ];
+    resetIdleTimer();
+    for (const input of inputs)
+      window.addEventListener(input, activity, { capture: true, passive: true });
+    return () => {
+      clearTimeout(timer);
+      for (const input of inputs) window.removeEventListener(input, activity, true);
+    };
+  }, [zoom]);
   const state = useBoard();
   useEffect(() => {
     const timer = setInterval(() => {
