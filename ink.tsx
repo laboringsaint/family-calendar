@@ -1,6 +1,11 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 type Point = [number, number];
-type Stroke = { color: string; width: number; points: Point[] };
+export type Stroke = {
+  id?: string;
+  color: string;
+  width: number;
+  points: Point[];
+};
 type Edit = { id: string; stroke: Stroke };
 const layers: Record<string, Stroke[]> = {};
 const past: Edit[] = [],
@@ -111,7 +116,7 @@ export function historyStep(redo = false) {
 }
 const views = new Map<HTMLCanvasElement, string>();
 const active = new Map<number | string, Edit>();
-function paint(c: HTMLCanvasElement, s: Stroke, start = 0) {
+export function paint(c: HTMLCanvasElement, s: Stroke, start = 0) {
   const ctx = c.getContext("2d")!,
     w = c.width,
     h = c.height;
@@ -180,6 +185,7 @@ export function Ink({
       active.set(pointer, {
         id,
         stroke: {
+          id: color && /^\d{4}-/.test(id) ? crypto.randomUUID() : undefined,
           color,
           width:
             ((((color ? size : Math.max(20, size * 4)) * innerWidth) / 1920) *
@@ -273,4 +279,38 @@ export function Ink({
       onPointerCancel={endPointer}
     />
   );
+}
+
+// Assign identities to legacy ink only when the date editor needs them.
+export function noteInk(date: string) {
+  const strokes = layers[date] ?? [];
+  if (strokes.some((s) => s.color && !s.id)) {
+    for (const s of strokes) if (s.color) s.id ??= crypto.randomUUID();
+    save(date);
+  }
+  return strokes.slice();
+}
+
+export async function reconcileInk(signal: AbortSignal) {
+  const res = await fetch("/api/board/deleted-ink", { signal });
+  if (!res.ok) throw Error();
+  const deleted: { tile_date: string; stroke_id: string }[] = await res.json();
+  if (signal.aborted || !deleted.length) return;
+  const ids = new Map<string, Set<string>>();
+  for (const row of deleted) {
+    if (!ids.has(row.tile_date)) ids.set(row.tile_date, new Set());
+    ids.get(row.tile_date)!.add(row.stroke_id);
+  }
+  for (const stack of [past, future]) {
+    for (let i = stack.length - 1; i >= 0; i--) {
+      const { id, stroke } = stack[i];
+      if (stroke.id && ids.get(id)?.has(stroke.id)) stack.splice(i, 1);
+    }
+  }
+  for (const [date, removed] of ids) {
+    if (!layers[date]) continue;
+    layers[date] = layers[date].filter((s) => !s.id || !removed.has(s.id));
+    refresh(date);
+  }
+  announce();
 }

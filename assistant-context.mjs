@@ -22,7 +22,7 @@ function local(ms, zone) {
   return formats.get(zone).format(ms).replace(" ", "T");
 }
 // Resolve each wall time separately, including both ends of DST-crossing intervals.
-function stamp(s, zone) {
+export function stamp(s, zone) {
   const naive = wall(s);
   let instant = naive;
   for (let i = 0; i < 3; i++) {

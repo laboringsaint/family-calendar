@@ -12,7 +12,7 @@ function read(file, configDir = dir) {
   if (statSync(path).mode & 0o077) throw Error("Run chmod 600 on " + path);
   return readFileSync(path, "utf8").trim();
 }
-function config(file, configDir = dir) {
+export function config(file, configDir = dir) {
   const raw = read(file, configDir);
   try {
     return JSON.parse(raw);

@@ -1,0 +1,104 @@
+.done.make-event {
+  font-size: 1.45vw;
+  color: #ffda80;
+  margin-left: auto;
+}
+.review {
+  font-size: 1.5vw;
+  max-height: 95vh;
+  touch-action: pan-y;
+}
+.review * {
+  touch-action: pan-y;
+}
+.review .review-body {
+  display: grid;
+  grid-template-columns: 22vw 46vw;
+  gap: 2vw;
+}
+.review img {
+  width: 100%;
+  border-radius: 1vw;
+}
+.review input,
+.review select {
+  font: inherit;
+  background: #151918;
+  color: inherit;
+  border: var(--line);
+  padding: 0.25vw 0.5vw;
+  border-radius: 0.6vw;
+  min-width: 0;
+  flex: 1;
+  user-select: text;
+  touch-action: auto;
+}
+.review label,
+.event-times {
+  display: flex;
+  align-items: center;
+  gap: 0.7vw;
+  margin-bottom: 0.6vw;
+}
+.review button:not(.close-theme, .touch-keys button) {
+  border: var(--line);
+  border-radius: 1vw;
+  padding: 0 0.8vw;
+  min-height: 3vw;
+  height: auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.review .event-save {
+  color: #98dfc1;
+}
+.review [role="status"] {
+  color: #ffda80;
+  margin: 0.4vw 0;
+}
+.review [role="status"] button {
+  margin: 0.6vw auto;
+}
+.time-picker {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 0.25vw;
+  min-width: 0;
+}
+.time-picker select:first-child {
+  flex: 1.6;
+}
+.time-picker select {
+  min-height: 3vw;
+  padding: 0.15vw;
+}
+.detail:has(.make-event) h2 {
+  font-size: 2vw;
+}
+.note-picker {
+  position: relative;
+  width: fit-content;
+  margin: 1vh auto;
+  background: #101413;
+  border: var(--line);
+}
+.review .note-picker canvas {
+  position: static;
+  display: block;
+  width: auto;
+  height: 55vh;
+  max-width: 80vw;
+  touch-action: none;
+}
+.note-picker span {
+  position: absolute;
+  border: 2px dashed #ffda80;
+  pointer-events: none;
+}
+.review .link-note input {
+  flex: none;
+  width: 2vw;
+  height: 2vw;
+  accent-color: #ffda80;
+}

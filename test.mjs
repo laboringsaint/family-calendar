@@ -273,6 +273,47 @@ try {
       () => !Object.keys(localStorage).some((k) => k.startsWith("pending:")),
     );
     assert.equal((await data())[id].at(-1).points.length, 2);
+    const endpoint = url + "/api/calendar/handwriting";
+    let saves = 0;
+    await page.route(endpoint, async (route) => {
+      const body = route.request().postDataJSON();
+      if (body.action === "options") return route.continue();
+      if (body.action === "read") {
+        assert.match(body.image, /^iVBOR/);
+        return route.fulfill({
+          json: { title: "Dentist", start: "14:00", end: "15:00" },
+        });
+      }
+      assert.equal(body.action, "save");
+      assert.ok(body.link && body.stroke_ids.length);
+      assert.equal(body.title, "Dentist!");
+      assert.equal(body.start, "14:15");
+      assert.equal(body.date, id);
+      assert.equal(body.calendar_id, 1);
+      saves++;
+      return route.fulfill({ json: { id: 42, sent: true } });
+    });
+    await click("Make event");
+    const picker = page.locator(".note-picker canvas");
+    const region = await picker.boundingBox();
+    await page.mouse.move(region.x + 1, region.y + 1);
+    await page.mouse.down();
+    await page.mouse.move(
+      region.x + region.width * 0.25,
+      region.y + region.height * 0.25,
+    );
+    await page.mouse.up();
+    await click("Review note");
+    await page.locator(".review input[value=Dentist]").waitFor();
+    assert.equal(saves, 0);
+    await click("123");
+    await click("!");
+    await page.getByLabel("Start minutes").selectOption("15");
+    await page.getByRole("button", { name: "Save to Apple" }).tap();
+    await page.getByText("Saved to the board and Apple Calendar.").waitFor();
+    assert.equal(saves, 1);
+    await click("Back to handwriting");
+    await page.unroute(endpoint);
     await draw(".detail canvas");
     await click("Done");
     assert.ok(
@@ -323,15 +364,23 @@ try {
         !(await hasInk("[data-layer=" + panel + "-" + (rows - 2) + "]")),
       );
     }
-    const rows = await page.locator("article:first-child .line").evaluateAll(
-      lines => lines.map(line => line.getBoundingClientRect().toJSON()),
-    );
-    const paper = await page.locator("article:first-child .paper").boundingBox();
+    const rows = await page
+      .locator("article:first-child .line")
+      .evaluateAll((lines) =>
+        lines.map((line) => line.getBoundingClientRect().toJSON()),
+      );
+    const paper = await page
+      .locator("article:first-child .paper")
+      .boundingBox();
     assert.equal(rows.length, 20);
     for (const row of rows) {
       assert.ok(row.height >= 44);
-      assert.ok(row.top >= paper.y - 1 && row.bottom <= paper.y + paper.height + 1);
-      assert.ok(row.left >= paper.x - 1 && row.right <= paper.x + paper.width + 1);
+      assert.ok(
+        row.top >= paper.y - 1 && row.bottom <= paper.y + paper.height + 1,
+      );
+      assert.ok(
+        row.left >= paper.x - 1 && row.right <= paper.x + paper.width + 1,
+      );
     }
     assert.equal(rows[0].top, rows[10].top);
     assert.ok(rows[9].right < rows[19].left);

@@ -64,8 +64,7 @@ export function isIanaTimeZone(zone) {
   }
 }
 function validZone(zone) {
-  if (!isIanaTimeZone(zone))
-    throw Error("Expected an IANA calendar zone");
+  if (!isIanaTimeZone(zone)) throw Error("Expected an IANA calendar zone");
   return zone;
 }
 
@@ -185,6 +184,16 @@ export function googleEvents(items, fallback) {
   return [...rows.values()];
 }
 
+function allowedAppleHost(target) {
+  return (
+    target.protocol === "https:" &&
+    !target.username &&
+    !target.password &&
+    !target.port &&
+    /^([a-z0-9-]+-)?caldav\.icloud\.com$/.test(target.hostname)
+  );
+}
+
 export async function apple(credentials, request = fetch) {
   const client = await createDAVClient({
     serverUrl: "https://caldav.icloud.com",
@@ -194,8 +203,7 @@ export async function apple(credentials, request = fetch) {
     fetch: async (url, options) => {
       const target = new URL(url);
       if (
-        target.protocol !== "https:" ||
-        !/^([a-z0-9-]+-)?caldav\.icloud\.com$/.test(target.hostname) ||
+        !allowedAppleHost(target) ||
         !["GET", "OPTIONS", "PROPFIND", "REPORT"].includes(
           options?.method?.toUpperCase() || "GET",
         )
@@ -223,6 +231,7 @@ export async function apple(credentials, request = fetch) {
     .filter((c) => !c.components?.length || c.components.includes("VEVENT"))
     .map((c) => ({
       id: new URL(c.url).pathname,
+      url: c.url,
       name: String(c.displayName || c.url),
       load: async (zone) =>
         appleEvents(
@@ -259,9 +268,7 @@ export function appleEvents(objects, fallback) {
     const sourceZone =
       start.getParameter("tzid") ||
       (start.getFirstValue().toString().endsWith("Z") ? "UTC" : fallback);
-    const zone = isIanaTimeZone(sourceZone)
-      ? sourceZone
-      : validZone(fallback);
+    const zone = isIanaTimeZone(sourceZone) ? sourceZone : validZone(fallback);
     function fields(p) {
       const e = new ICAL.Event(p);
       if (e.startDate.isDate !== allDay)
@@ -322,4 +329,57 @@ export function appleEvents(objects, fallback) {
     rows.push(row);
   }
   return rows;
+}
+
+// Only write a new resource in a collection discovered through the current account.
+export async function createAppleEvent(
+  credentials,
+  remoteId,
+  uid,
+  body,
+  request = fetch,
+) {
+  const calendar = (await apple(credentials, request)).find(
+    (c) => c.id === remoteId,
+  );
+  if (!calendar || !/^board-[a-f0-9]{64}$/.test(uid))
+    throw Error("Invalid destination");
+  const target = new URL(calendar.url);
+  if (!allowedAppleHost(target) || target.search || target.hash)
+    throw Error("Unexpected iCloud URL");
+  target.pathname = target.pathname.replace(/\/?$/, "/") + uid + ".ics";
+  const auth =
+    "Basic " +
+    Buffer.from(credentials.username + ":" + credentials.password).toString(
+      "base64",
+    );
+  const options = { redirect: "error", signal: timeout() };
+  const response = await request(target, {
+    ...options,
+    method: "PUT",
+    headers: {
+      Authorization: auth,
+      "If-None-Match": "*",
+      "Content-Type": "text/calendar; charset=utf-8",
+    },
+    body,
+  });
+  if (response.status === 201) return;
+  if (response.status === 412) {
+    // A previous attempt may have succeeded just before the connection dropped.
+    const check = await request(target, {
+      ...options,
+      method: "GET",
+      headers: { Authorization: auth },
+    });
+    if (check.ok) {
+      const data = new ICAL.Component(ICAL.parse(await check.text()));
+      if (
+        data.getFirstSubcomponent("vevent")?.getFirstPropertyValue("uid") ===
+        uid
+      )
+        return;
+    }
+  }
+  throw Error("Could not confirm Apple creation");
 }

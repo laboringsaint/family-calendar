@@ -105,6 +105,7 @@
   min-height: 3vw;
   padding: 0 0.5vw;
 }
+.chat-compose input,
 .chat-row select {
   font: inherit;
   color: inherit;
@@ -190,4 +191,38 @@
 .assistant-debug button {
   display: inline-flex;
   padding: 0.5vw;
+}
+
+.conversation.typing {
+  width: 49vw;
+  height: 79vh;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+}
+.touch-keys {
+  margin: 0.8vw 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.touch-keys div {
+  display: flex;
+  gap: 0.38vw;
+  justify-content: center;
+  margin-top: 0.38vw;
+}
+.touch-keys button {
+  width: 4.2vw;
+  height: min(3.6vw, 7vh);
+  border-radius: 0.55vw;
+  font-size: 1.85vw;
+  background: #ffffff0e;
+  border: 1px solid #fff9e94a;
+}
+.touch-keys .space {
+  flex: 1;
+}
+.touch-keys button:active,
+.touch-keys button[aria-pressed="true"] {
+  color: #17211d;
+  background: #ffda80;
 }

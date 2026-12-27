@@ -1,3 +1,4 @@
+import { reconcileInk } from "./ink";
 import { useEffect, useState } from "react";
 
 export type Entry = { time: string; title: string };
@@ -19,6 +20,7 @@ export function useEvents(from: string) {
         });
         if (!response.ok) throw Error();
         const data = await response.json();
+        await reconcileInk(signal);
         if (!signal.aborted) {
           setEvents(data);
           setFailed(false);

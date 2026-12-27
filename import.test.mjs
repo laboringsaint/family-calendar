@@ -1,3 +1,7 @@
+import { handwritingApi, recognize } from "./handwriting.mjs";
+import { createServer } from "node:http";
+import { once } from "node:events";
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -8,6 +12,7 @@ import { calendarApi } from "./calendar.mjs";
 import {
   google,
   apple,
+  createAppleEvent,
   appleEvents,
   appleTimeZone,
   googleEvents,
@@ -85,52 +90,52 @@ test("Google refresh, read-only pagination, local times, all-day and cancellatio
   assert.equal(day.end, "2026-04-06");
   assert.equal(day.allDay, true);
 });
-test("iCloud CalDAV discovery and event REPORT only issue reads", async () => {
-  const mock = async (url, options) => {
-    const method = options.method;
-    assert.ok(["PROPFIND", "REPORT", "GET"].includes(method));
-    const body = String(options.body);
-    let href = url.pathname,
-      props = "";
-    if (url.pathname.includes(".well-known"))
-      return new Response(null, {
-        status: 301,
-        headers: { location: "https://caldav.icloud.com/" },
-      });
-    if (body.includes("current-user-principal"))
-      props =
-        "<d:current-user-principal><d:href>/me/</d:href></d:current-user-principal>";
-    else if (body.includes("calendar-home-set"))
-      props =
-        "<c:calendar-home-set><d:href>/home/</d:href></c:calendar-home-set>";
-    else if (method === "REPORT") {
-      if (body.includes("calendar-multiget")) {
-        assert.ok(body.includes("/home/family/event.ics"));
-        assert.ok(!body.includes("/home/family/</d:href>"));
-        return new Response(
-          `<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/home/family/event.ics</d:href><d:propstat><d:prop><d:getetag>"a"</d:getetag><c:calendar-data><![CDATA[${ics}]]></c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`,
-          { status: 207, headers: { "Content-Type": "application/xml" } },
-        );
-      } else {
-        assert.ok(body.includes("calendar-query"));
-        assert.ok(!body.includes("calendar-data"));
-        return new Response(
-          `<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/home/family/</d:href><d:propstat><d:prop><d:getetag>"collection"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response><d:response><d:href>/home/family/event.ics</d:href><d:propstat><d:prop><d:getetag>"a"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`,
-          { status: 207, headers: { "Content-Type": "application/xml" } },
-        );
-      }
-    } else if (body.includes("supported-report-set"))
-      props = "<d:supported-report-set/>";
-    else {
-      href = "/home/family/";
-      props =
-        '<d:displayname>Family</d:displayname><d:resourcetype><d:collection/><c:calendar/></d:resourcetype><c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set>';
+const mock = async (url, options) => {
+  const method = options.method;
+  assert.ok(["PROPFIND", "REPORT", "GET"].includes(method));
+  const body = String(options.body);
+  let href = url.pathname,
+    props = "";
+  if (url.pathname.includes(".well-known"))
+    return new Response(null, {
+      status: 301,
+      headers: { location: "https://caldav.icloud.com/" },
+    });
+  if (body.includes("current-user-principal"))
+    props =
+      "<d:current-user-principal><d:href>/me/</d:href></d:current-user-principal>";
+  else if (body.includes("calendar-home-set"))
+    props =
+      "<c:calendar-home-set><d:href>/home/</d:href></c:calendar-home-set>";
+  else if (method === "REPORT") {
+    if (body.includes("calendar-multiget")) {
+      assert.ok(body.includes("/home/family/event.ics"));
+      assert.ok(!body.includes("/home/family/</d:href>"));
+      return new Response(
+        `<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/home/family/event.ics</d:href><d:propstat><d:prop><d:getetag>"a"</d:getetag><c:calendar-data><![CDATA[${ics}]]></c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`,
+        { status: 207, headers: { "Content-Type": "application/xml" } },
+      );
+    } else {
+      assert.ok(body.includes("calendar-query"));
+      assert.ok(!body.includes("calendar-data"));
+      return new Response(
+        `<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/home/family/</d:href><d:propstat><d:prop><d:getetag>"collection"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response><d:response><d:href>/home/family/event.ics</d:href><d:propstat><d:prop><d:getetag>"a"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`,
+        { status: 207, headers: { "Content-Type": "application/xml" } },
+      );
     }
-    return new Response(
-      `<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>${href}</d:href><d:propstat><d:prop>${props}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`,
-      { status: 207, headers: { "Content-Type": "application/xml" } },
-    );
-  };
+  } else if (body.includes("supported-report-set"))
+    props = "<d:supported-report-set/>";
+  else {
+    href = "/home/family/";
+    props =
+      '<d:displayname>Family</d:displayname><d:resourcetype><d:collection/><c:calendar/></d:resourcetype><c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set>';
+  }
+  return new Response(
+    `<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>${href}</d:href><d:propstat><d:prop>${props}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`,
+    { status: 207, headers: { "Content-Type": "application/xml" } },
+  );
+};
+test("iCloud CalDAV discovery and event REPORT only issue reads", async () => {
   const [cal] = await apple({ username: "demo", password: "test" }, mock);
   assert.equal(cal.name, "Family");
   const [event] = await cal.load(zone);
@@ -212,7 +217,10 @@ END:VCALENDAR`.replaceAll("\n", "\r\n");
     calendar,
     appleEvents([{ data: ics }, { data: removedEvent }], zone),
   );
-  assert.equal(db.prepare("SELECT count(*) AS count FROM events").get().count, 2);
+  assert.equal(
+    db.prepare("SELECT count(*) AS count FROM events").get().count,
+    2,
+  );
 
   saveSnapshot(db, "apple", calendar, appleEvents([{ data: ics }], zone));
 
@@ -330,4 +338,179 @@ test("atomic provider refresh preserves IDs, local data and other calendars", ()
     2,
   );
   db.close();
+});
+
+test("handwriting uses a local vision model and never handles Apple credentials", async () => {
+  const draft = await recognize("sample", async (url, options) => {
+    assert.ok(url.startsWith("http://127.0.0.1:11434/"));
+    if (url.endsWith("tags"))
+      return Response.json({
+        models: [{ name: "remote-cloud" }, { name: "small" }],
+      });
+    const body = JSON.parse(options.body);
+    assert.equal(body.model, "small");
+    if (url.endsWith("show"))
+      return Response.json({ capabilities: ["vision"] });
+    assert.deepEqual(body.images, ["sample"]);
+    return Response.json({
+      response: JSON.stringify({
+        title: "Piano",
+        start: "12:00",
+        end: "25:77",
+      }),
+    });
+  });
+  assert.deepEqual(draft, { title: "Piano", start: "12:00", end: "" });
+});
+
+test("confirmed ink survives offline, retries with create-only CalDAV and reconciles on import", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "handwriting-"));
+  const file = join(dir, "board.sqlite");
+  let db = new DatabaseSync(file);
+  calendarApi(db);
+  db.exec(
+    `INSERT INTO layers VALUES ('2026-12-27','[{"color":"white","id":"a"},{"color":"pink","id":"b"},{"color":"yellow","id":"c"}]')`,
+  );
+  const choice = {
+    provider: "apple",
+    id: "/home/family/",
+    name: "Family",
+    zone,
+    owner_id: "kyla",
+  };
+  saveSnapshot(db, "apple", choice, []);
+  const writes = [];
+  let offline = true;
+  const options = {
+    read: (key) =>
+      key === "apple.json"
+        ? { username: "demo", password: "test-secret" }
+        : [choice],
+    write: (credentials, remote, uid, body) =>
+      createAppleEvent(credentials, remote, uid, body, async (target, opts) => {
+        if (opts.method !== "PUT") return mock(target, opts);
+        assert.equal(
+          target.href,
+          "https://caldav.icloud.com/home/family/" + uid + ".ics",
+        );
+        assert.equal(opts.headers["If-None-Match"], "*");
+        writes.push({ body, uid });
+        if (offline) throw Error("offline");
+        return new Response(null, { status: 201 });
+      }),
+  };
+  let handler = handwritingApi(db, options);
+  const server = createServer((req, res) => handler(req, res));
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.close();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const date = "2026-12-27";
+  async function post(fields, status = 200, from = origin) {
+    const res = await fetch(origin + "/api/calendar/handwriting", {
+      method: "POST",
+      headers: {
+        Origin: from,
+        "X-Board-Action": "handwriting",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ date, ...fields }),
+    });
+    assert.equal(res.status, status);
+    const data = await res.json();
+    assert.doesNotMatch(JSON.stringify(data), /test-secret/);
+    return data;
+  }
+  const event = {
+    action: "save",
+    stroke_ids: ["a"],
+    link: true,
+    title: "Piano, class",
+    calendar_id: 1,
+    start: "09:00",
+    end: "10:00",
+  };
+  await post(event, 403, "https://elsewhere.example");
+  await post({ ...event, end: "07:00" }, 400);
+  await post({ ...event, calendar_id: 2 }, 400);
+  assert.equal(writes.length, 0);
+  const result = await post(event, 202);
+  assert.equal(result.sent, false);
+  saveSnapshot(db, "apple", choice, []);
+  db.close();
+  db = new DatabaseSync(file);
+  calendarApi(db);
+  handler = handwritingApi(db, options);
+  const { pending } = await post({ action: "options" });
+  assert.equal(pending[0].id, result.id);
+  offline = false;
+  const retry = await post({ action: "retry", id: result.id, calendar_id: 1 });
+  assert.ok(retry.sent);
+  assert.equal(writes[0].uid, writes[1].uid);
+  assert.match(writes[1].body, /DTSTART:20261227T140000Z/);
+  assert.equal((await post(event)).id, result.id);
+  assert.equal(writes.length, 2);
+  saveSnapshot(db, "apple", choice, []);
+  const rows = appleEvents([{ data: writes[1].body }], zone);
+  saveSnapshot(db, "apple", choice, rows);
+  assert.equal(db.prepare("SELECT count(*) n FROM events").get().n, 1);
+  assert.equal(
+    db.prepare("SELECT state FROM handwritten_events").get().state,
+    "synced",
+  );
+  await post({ ...event, title: "Duplicate link" }, 409);
+  await post({ ...event, stroke_ids: ["missing"] }, 409);
+  await post({ ...event, stroke_ids: [] }, 400);
+  await post({
+    ...event,
+    stroke_ids: ["b"],
+    start: "",
+    end: "",
+    title: "Day off",
+  });
+  await post({
+    ...event,
+    stroke_ids: ["c"],
+    title: "Independent",
+    link: false,
+  });
+  const ink = () => db.prepare("SELECT strokes FROM layers").get().strokes;
+  const original = ink();
+  const remaining = () => JSON.parse(ink()).map((s) => s.id);
+  saveSnapshot(db, "apple", choice, []);
+  assert.deepEqual(remaining(), ["b", "c"]);
+  db.prepare("INSERT OR REPLACE INTO layers VALUES(?,?)").run(
+    "2026-12-27",
+    original,
+  );
+  assert.deepEqual(remaining(), ["b", "c"]);
+  db.exec("DELETE FROM events");
+  assert.deepEqual(remaining(), ["c"]);
+  assert.match(writes[2].body, /DTEND;VALUE=DATE:20261228/);
+  assert.equal(db.prepare("SELECT count(*) n FROM layers").get().n, 1);
+});
+
+test("a lost iCloud response is confirmed only for a matching UID", async () => {
+  const uid = "board-" + "a".repeat(64);
+  const credentials = { username: "demo", password: "test" };
+  function send(existing) {
+    return createAppleEvent(
+      credentials,
+      "/home/family/",
+      uid,
+      "fixture",
+      async (url, opts) => {
+        if (opts.method === "PUT") return new Response(null, { status: 412 });
+        if (opts.method === "GET" && url.pathname.endsWith(".ics"))
+          return new Response(ics.replaceAll("UID:same", "UID:" + existing));
+        return mock(url, opts);
+      },
+    );
+  }
+  await send(uid);
+  await assert.rejects(send("unrelated"));
 });

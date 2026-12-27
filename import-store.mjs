@@ -37,7 +37,8 @@ export function saveSnapshot(db, provider, calendar, rows) {
     const previous = new Map(
       db
         .prepare(
-          "SELECT external_id,id FROM events WHERE calendar_id=? AND source=?",
+          `SELECT external_id,id FROM events WHERE calendar_id=? AND source=?
+           AND id NOT IN (SELECT event_id FROM handwritten_events WHERE state != 'synced')`,
         )
         .all(calendarId, provider)
         .map((e) => [e.external_id, e.id]),
@@ -54,6 +55,10 @@ export function saveSnapshot(db, provider, calendar, rows) {
     );
     const add = db.prepare(
       "INSERT INTO recurrence_exceptions(event_id,original_start,cancelled,starts_at,ends_at,title,description) VALUES(?,?,?,?,?,?,?)",
+    );
+    // Only allow snapshot deletion after iCloud has returned this UID at least once.
+    const acknowledge = db.prepare(
+      "UPDATE handwritten_events SET state='synced' WHERE event_id=? AND state!='synced'",
     );
     const seen = new Set();
     for (const row of rows) {
@@ -75,6 +80,7 @@ export function saveSnapshot(db, provider, calendar, rows) {
       );
       if (!event) throw Error("External identity belongs to another calendar");
       previous.delete(external);
+      if (provider === "apple") acknowledge.run(event.id);
       clear.run(event.id);
       for (const x of row.exceptions.values()) {
         if (

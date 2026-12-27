@@ -246,12 +246,32 @@ test("local proxy, SSE recovery, always-on display, passive queue and chat", asy
   await tap("Stop listening");
   await page.getByText("Tomorrow?", { exact: true }).waitFor();
   assert.equal(transcriptionBytes.toString(), "fake audio");
+  await tap("Show keyboard");
+  assert.equal(
+    await page.getByLabel("Message Kiesha").inputValue(),
+    "Tomorrow?",
+  );
+  await tap("Hide keyboard");
   await tap("Send message");
   await page.getByText("<em>Two events</em>").waitFor();
   assert.equal(await page.locator(".conversation em").count(), 0);
   assert.equal(chat.message, "Tomorrow?");
   assert.equal(chat.person_id, "kyla");
   await tap("New conversation");
+  await tap("Show keyboard");
+  for (const key of [
+    "Shift",
+    "H",
+    "i",
+    "Space",
+    "123",
+    "2",
+    "3",
+    "Backspace",
+    "?",
+  ])
+    await tap(key);
+  assert.equal(await page.getByLabel("Message Kiesha").inputValue(), "Hi 2?");
   await tap("Close Kiesha");
   event("presence.changed", absent);
   await debug.filter({ hasText: '"present": false' }).waitFor();
@@ -283,12 +303,13 @@ test("local proxy, SSE recovery, always-on display, passive queue and chat", asy
   await tap("Family");
   await tap("Chat with Kiesha");
   assert.equal(await page.getByLabel("Speaking as").inputValue(), "");
-  await tap("Listen for dictation");
-  await tap("Stop listening");
-  await page.getByText("Tomorrow?", { exact: true }).waitFor();
+  await tap("Show keyboard");
+  for (const key of ["a", "n", "y", "o", "n", "e", "?"]) await tap(key);
+  await tap("Hide keyboard");
   await tap("Send message");
   await page.getByText("<em>Two events</em>").waitFor();
   assert.equal(chat.person_id, undefined);
+  assert.equal(chat.message, "anyone?");
   await page.getByLabel("Speaking as").selectOption("isaac");
   await tap("Listen for dictation");
   await tap("Stop listening");

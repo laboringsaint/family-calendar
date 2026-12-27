@@ -64,8 +64,9 @@ Use milliseconds up to one day. Keep the Surface clock synchronized.
 The board remembers the last 512 message IDs in memory and defers messages
 during drawing. Personal information can appear on a shared screen.
 Chat is in memory only. Closing preserves the current conversation. New or
-a change of identity clears the thread. Guest omits person_id. Enable Ubuntu's
-on-screen keyboard under Accessibility if it does not appear on touch.
+a change of identity clears the thread. Guest omits person_id. Tap Listen to dictate a
+message to Kiesha. Tap the keyboard icon to type or correct a transcript
+before sending. Hiding the keyboard preserves the draft.
 
 ## Bubble sounds
 

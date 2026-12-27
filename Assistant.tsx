@@ -1,6 +1,9 @@
+import { TouchKeys, typeKey } from "./TouchKeys";
 import { useEffect, useRef, useState, Component, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
+  Keyboard,
+  KeyboardOff,
   MessageCircle,
   SendHorizontal,
   X,
@@ -181,6 +184,8 @@ function Chat({
   openRef.current = open;
   const id = useRef("");
   const pending = useRef<AbortController | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const [keyboard, showKeyboard] = useState(false);
   const log = useRef<HTMLDivElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -225,7 +230,10 @@ function Chat({
     return () => pending.current?.abort();
   }, [person]);
   useEffect(() => {
-    if (!open) cancelDictation();
+    if (!open) {
+      cancelDictation();
+      showKeyboard(false);
+    }
   }, [open]);
   useEffect(
     () => () => {
@@ -245,7 +253,7 @@ function Chat({
   );
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [history, loading, open, input]);
+  }, [history, loading, open, input, keyboard]);
   async function listen() {
     if (dictating) {
       recorder.current?.stop();
@@ -257,11 +265,9 @@ function Chat({
       setDictationError("Audio recording isn’t supported in this browser.");
       return;
     }
-    const mimeType = [
-      "audio/webm;codecs=opus",
-      "audio/webm",
-      "audio/mp4",
-    ].find((type) => MediaRecorder.isTypeSupported(type));
+    const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find(
+      (type) => MediaRecorder.isTypeSupported(type),
+    );
     if (!mimeType) {
       setDictationError("This browser can’t record audio for local dictation.");
       return;
@@ -273,7 +279,11 @@ function Chat({
       const audioStream = await navigator.mediaDevices.getUserMedia({
         audio: true,
       });
-      if (generation !== captureGeneration.current || !openRef.current || loading) {
+      if (
+        generation !== captureGeneration.current ||
+        !openRef.current ||
+        loading
+      ) {
         audioStream.getTracks().forEach((track) => track.stop());
         return;
       }
@@ -298,7 +308,9 @@ function Chat({
         stream.current?.getTracks().forEach((track) => track.stop());
         stream.current = null;
         setDictating(false);
-        const audio = new Blob(chunks.current, { type: activeCapture.mimeType });
+        const audio = new Blob(chunks.current, {
+          type: activeCapture.mimeType,
+        });
         chunks.current = [];
         if (!audio.size) {
           setDictationError("No audio was recorded. Please try again.");
@@ -409,10 +421,11 @@ function Chat({
       if (!controller.signal.aborted) wait(false);
     }
   }
+  const busy = loading || dictating || transcribing || requestingMic;
   if (!open) return null;
   return (
     <div
-      className="conversation"
+      className={keyboard ? "conversation typing" : "conversation"}
       role="dialog"
       aria-label="Kiesha"
       onKeyDown={(e) => {
@@ -464,14 +477,27 @@ function Chat({
         )}
       </div>
       <div className="chat-compose">
-        <div
-          className="dictation-preview"
-          aria-label="Dictated message"
-          role="status"
-          aria-live="polite"
-        >
-          {input || "Tap Listen and speak your question."}
-        </div>
+        {keyboard ? (
+          <input
+            aria-label="Message Kiesha"
+            ref={field}
+            inputMode="none"
+            placeholder="Write a message…"
+            maxLength={4000}
+            value={input}
+            disabled={busy}
+            onChange={(e) => edit(e.target.value)}
+          />
+        ) : (
+          <div
+            className="dictation-preview"
+            aria-label="Dictated message"
+            role="status"
+            aria-live="polite"
+          >
+            {input || "Tap Listen and speak your question."}
+          </div>
+        )}
         <div className="chat-actions">
           <span role="status" aria-live="polite">
             {dictating
@@ -492,10 +518,14 @@ function Chat({
             {dictating ? "Stop" : "Listen"}
           </button>
           <button
+            aria-label={keyboard ? "Hide keyboard" : "Show keyboard"}
+            onClick={() => showKeyboard(!keyboard)}
+          >
+            {keyboard ? <KeyboardOff /> : <Keyboard />}
+          </button>
+          <button
             aria-label="Send message"
-            disabled={
-              loading || dictating || transcribing || requestingMic || !input.trim()
-            }
+            disabled={busy || !input.trim()}
             onClick={() => void send()}
           >
             <SendHorizontal />
@@ -503,6 +533,13 @@ function Chat({
           </button>
         </div>
       </div>
+      {keyboard && (
+        <TouchKeys
+          key={person}
+          press={(key) => typeKey(field.current, key, edit)}
+          disabled={busy}
+        />
+      )}
     </div>
   );
 }

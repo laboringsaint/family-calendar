@@ -1,4 +1,4 @@
-# Read-only Google Calendar and iCloud imports
+# Google Calendar and iCloud imports
 
 Run these commands in the project directory on the Ubuntu machine, as the
 user running the board. Node 24 and `npm ci` are required. The importer uses
@@ -6,7 +6,7 @@ the same `DB_PATH` as the server, defaulting to `board.sqlite` in this directory
 If your service sets a custom path, export the same absolute path before importing.
 
 No login is required to start the board. The importer contacts only selected
-providers. It does not publish events or handwriting. Imported events are
+providers. Automatic and manual imports never publish events or handwriting. Imported events are
 visible in the date tiles and available through SQLite and the local event API.
 Double-tap a date to read the complete list beside its writing area. The
 board refreshes after manual sync, on month changes, and every five minutes.
@@ -52,7 +52,7 @@ With two-factor authentication enabled, generate an [Apple app-specific password
 Use a local editor to save the following JSON in `~/.config/family-calendar/apple.json`.
 Use your Apple Account address and the generated password. Keep your regular
 Apple password out of this file. Apple app-specific passwords are not scoped
-to reads. The client restricts its CalDAV requests to read methods.
+to reads. The importer restricts its CalDAV requests to read methods. The separate Make event feature below can create a new event with explicit confirmation.
 
 ```json
 {"username":"you@example.com","password":"xxxx-xxxx-xxxx-xxxx"}
@@ -134,3 +134,41 @@ imports with `systemctl --user disable --now family-import.timer`.
   exceptions are unsupported. Zero-duration reminders occupy one minute
   (one day for all-day reminders). No recurrence expansion runs during import.
 - Use `node --test import.test.mjs` for mocked provider tests without credentials.
+
+
+## Make an Apple event from handwriting
+
+Sync the target calendar once before use. The board uses the existing server
+account and offers selected, imported Apple calendars owned by kyla or shared
+(owner_id omitted, null, family or household). Confirm the account has write
+access. Anyone at the board can create events in these destinations.
+
+Double-tap a date and write as many notes as you like. Tap **Make event**,
+drag a box around one complete note, then tap **Review note**. Draw a new
+box to adjust the selection before reviewing. Already linked strokes appear
+dimmed and cannot be selected again. The board
+previews the handwriting and tries to transcribe it with the smallest installed
+local Ollama model reporting vision capability on 127.0.0.1:11434. No model is
+downloaded. Only the selected ink is rasterized temporarily for recognition.
+Use **Tap to type instead** to skip waiting, or correct the draft on the touch
+keyboard. The tile determines the date. Review the Apple destination, title,
+all-day setting or same-day start and end in the destination's time zone.
+The X discards the draft. **Done** still saves only handwriting.
+
+**Save to Apple** records the event in SQLite before attempting CalDAV creation.
+Only title and schedule plus standard calendar metadata go to Apple. By default,
+deleting the event removes just its linked strokes after Apple sync confirms
+the deletion. Uncheck **Remove this note when the event is deleted** to keep
+the note independent. Older events without explicit links leave all ink intact.
+The event_ink table retains removed stroke IDs with a null event_id to guard
+against delayed board saves. Changing or erasing ink never updates or
+deletes a calendar event. Edit confirmed events in Apple Calendar and sync
+them back. Multiple appointments require separate confirmations.
+
+If Apple does not confirm, tap **Retry Apple** or reopen Make event on that
+date to retry later, including after reboot. There is no automatic resend.
+Identical selections, link settings, titles, times and dates in the same destination reuse a stable
+UID. A conditional PUT prevents overwriting an existing Apple resource.
+The handwritten_events table records the tile date, stroke revision digest
+and delivery state (pending, sent, synced). Imported snapshots preserve these
+events until the provider returns their UID, then normal reconciliation applies.

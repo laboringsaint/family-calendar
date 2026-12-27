@@ -62,4 +62,37 @@ CREATE TABLE IF NOT EXISTS calendar_imports (
   synced_at TEXT NOT NULL,
   UNIQUE(provider,remote_id)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS handwritten_events (
+  event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+  tile_date TEXT NOT NULL,
+  ink_revision TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('pending','sent','synced'))
+) STRICT;
+CREATE TABLE IF NOT EXISTS layers(id TEXT PRIMARY KEY, strokes TEXT NOT NULL);
+-- Retain deleted stroke IDs so an offline board cannot restore removed ink.
+CREATE TABLE IF NOT EXISTS event_ink (
+  tile_date TEXT NOT NULL,
+  stroke_id TEXT NOT NULL,
+  event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,
+  PRIMARY KEY(tile_date, stroke_id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS ink_event ON event_ink(event_id);
+CREATE TRIGGER IF NOT EXISTS remove_event_ink BEFORE DELETE ON events
+WHEN EXISTS (SELECT 1 FROM event_ink WHERE event_id=OLD.id)
+BEGIN
+  UPDATE layers SET strokes=(
+    SELECT json_group_array(json(j.value)) FROM json_each(layers.strokes) j
+    WHERE NOT EXISTS (SELECT 1 FROM event_ink i WHERE i.tile_date=layers.id
+      AND i.stroke_id=json_extract(j.value,'$.id') AND i.event_id=OLD.id)
+  ) WHERE id IN (SELECT tile_date FROM event_ink WHERE event_id=OLD.id);
+END;
+CREATE TRIGGER IF NOT EXISTS discard_stale_ink AFTER INSERT ON layers
+WHEN EXISTS (SELECT 1 FROM event_ink WHERE tile_date=NEW.id AND event_id IS NULL)
+BEGIN
+  UPDATE layers SET strokes=(
+    SELECT json_group_array(json(j.value)) FROM json_each(NEW.strokes) j
+    WHERE NOT EXISTS (SELECT 1 FROM event_ink i WHERE i.tile_date=NEW.id
+      AND i.stroke_id=json_extract(j.value,'$.id') AND i.event_id IS NULL)
+  ) WHERE id=NEW.id;
+END;
 COMMIT;

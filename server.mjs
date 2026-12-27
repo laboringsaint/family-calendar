@@ -1,3 +1,4 @@
+import { handwritingApi } from "./handwriting.mjs";
 import { assistant, boardEvents } from "./assistant-api.mjs";
 import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
@@ -22,10 +23,26 @@ const putStickers = db.prepare(
   "INSERT INTO stickers(month,placements) VALUES(?,?) ON CONFLICT(month) DO UPDATE SET placements=excluded.placements",
 );
 const handleCalendar = calendarApi(db);
+const handwriting = handwritingApi(db);
 const put = db.prepare("INSERT OR REPLACE INTO layers VALUES (?,?)");
 createServer(async (req, res) => {
   try {
     const path = req.url.split("?")[0];
+    if (path === "/api/board/deleted-ink" && req.method === "GET") {
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Content-Type", "application/json");
+      return res.end(
+        JSON.stringify(
+          db
+            .prepare(
+              "SELECT tile_date,stroke_id FROM event_ink WHERE event_id IS NULL",
+            )
+            .all(),
+        ),
+      );
+    }
+    if (path === "/api/calendar/handwriting")
+      return await handwriting(req, res);
     if (path === "/api/board/events") return await boardEvents(req, res);
     if (path.startsWith("/api/v1/")) return await assistant(req, res, path);
     if (path === "/api/desktop/chatgpt") {
@@ -69,10 +86,7 @@ createServer(async (req, res) => {
         return res.writeHead(405).end(JSON.stringify({ error: "Use POST" }));
       }
       const port = req.socket.localPort;
-      const origins = [
-        `http://127.0.0.1:${port}`,
-        `http://localhost:${port}`,
-      ];
+      const origins = [`http://127.0.0.1:${port}`, `http://localhost:${port}`];
       if (
         !origins.includes(req.headers.origin) ||
         req.headers.origin !== "http://" + req.headers.host ||
@@ -86,18 +100,14 @@ createServer(async (req, res) => {
       syncingCalendars = true;
       try {
         const report = await syncSelectedCalendars(db);
-        return res
-          .writeHead(report.ok ? 200 : 502)
-          .end(JSON.stringify(report));
+        return res.writeHead(report.ok ? 200 : 502).end(JSON.stringify(report));
       } catch (error) {
-        return res
-          .writeHead(500)
-          .end(
-            JSON.stringify({
-              ok: false,
-              error: error instanceof Error ? error.message : "Sync failed",
-            }),
-          );
+        return res.writeHead(500).end(
+          JSON.stringify({
+            ok: false,
+            error: error instanceof Error ? error.message : "Sync failed",
+          }),
+        );
       } finally {
         syncingCalendars = false;
       }

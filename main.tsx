@@ -1,3 +1,4 @@
+import { MakeEvent } from "./MakeEvent";
 import { Assistant, AssistantBoundary } from "./Assistant";
 import { useEvents, DayEvents, type Entry } from "./DayEvents";
 import { CalendarSync } from "./CalendarSync";
@@ -374,6 +375,7 @@ function Board() {
                     year: "numeric",
                   })
                 : zoom.label}
+              {zoom instanceof Date && <MakeEvent date={key(zoom)} refresh={refresh}/>}
               <button className="done" onClick={() => setZoom(undefined)}>
                 <Check /> Done
               </button>
