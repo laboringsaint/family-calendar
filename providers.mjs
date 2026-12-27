@@ -194,7 +194,7 @@ function allowedAppleHost(target) {
   );
 }
 
-export async function apple(credentials, request = fetch) {
+export async function apple(credentials, request = fetch, allowWrites = false) {
   const client = await createDAVClient({
     serverUrl: "https://caldav.icloud.com",
     credentials,
@@ -204,7 +204,13 @@ export async function apple(credentials, request = fetch) {
       const target = new URL(url);
       if (
         !allowedAppleHost(target) ||
-        !["GET", "OPTIONS", "PROPFIND", "REPORT"].includes(
+        ![
+          "GET",
+          "OPTIONS",
+          "PROPFIND",
+          "REPORT",
+          ...(allowWrites ? ["PUT"] : []),
+        ].includes(
           options?.method?.toUpperCase() || "GET",
         )
       )
@@ -220,7 +226,11 @@ export async function apple(credentials, request = fetch) {
         options?.redirect === "manual"
       )
         return response;
-      if (!response.ok) throw Error("iCloud returned HTTP " + response.status);
+      if (
+        !response.ok &&
+        !(allowWrites && options?.method === "PUT" && response.status === 412)
+      )
+        throw Error("iCloud returned HTTP " + response.status);
       if (options?.method === "REPORT" && response.status !== 207)
         throw Error("Incomplete CalDAV report");
       return response;
@@ -240,6 +250,17 @@ export async function apple(credentials, request = fetch) {
           }),
           validZone(zone),
         ),
+      ...(allowWrites
+        ? {
+            objects: async () =>
+              client.fetchCalendarObjects({
+                calendar: c,
+                useMultiGet: true,
+              }),
+            update: (object) =>
+              client.updateCalendarObject({ calendarObject: object }),
+          }
+        : {}),
     }));
 }
 function appleTime(t, tzid, zone) {
@@ -382,4 +403,126 @@ export async function createAppleEvent(
     }
   }
   throw Error("Could not confirm Apple creation");
+}
+
+export class AppleEventConflictError extends Error {
+  constructor(message = "Apple event changed since it was imported", remote = null) {
+    super(message);
+    this.name = "AppleEventConflictError";
+    this.remote = remote;
+  }
+}
+
+export async function updateAppleEvent(
+  credentials,
+  remoteId,
+  uid,
+  base,
+  desired,
+  request = fetch,
+) {
+  const calendar = (await apple(credentials, request, true)).find(
+    (c) => c.id === remoteId,
+  );
+  if (!calendar) throw new AppleEventConflictError("Apple calendar not found");
+  const objects = await calendar.objects();
+  const matches = objects.filter((object) => {
+    if (typeof object.data !== "string") return false;
+    const root = new ICAL.Component(ICAL.parse(object.data));
+    return root
+      .getAllSubcomponents("vevent")
+      .some((event) => event.getFirstPropertyValue("uid") === uid);
+  });
+  if (matches.length !== 1)
+    throw new AppleEventConflictError(
+      matches.length ? "Apple UID is not unique" : "Apple event no longer exists",
+    );
+  const object = matches[0];
+  const target = new URL(object.url);
+  const collection = new URL(calendar.url);
+  if (
+    !allowedAppleHost(target) ||
+    target.search ||
+    target.hash ||
+    target.origin !== collection.origin ||
+    !target.pathname.startsWith(collection.pathname.replace(/\/?$/, "/")) ||
+    !object.etag
+  )
+    throw Error("Unexpected or unversioned iCloud event resource");
+
+  const currentRows = appleEvents([object], desired.time_zone);
+  if (currentRows.length !== 1)
+    throw new AppleEventConflictError("Apple event could not be verified");
+  const current = importedValues(currentRows[0]);
+  if (sameAppleEventValues(current, desired)) return;
+  if (!sameAppleEventValues(current, base))
+    throw new AppleEventConflictError(
+      "Apple event changed since it was imported",
+      current,
+    );
+
+  const root = new ICAL.Component(ICAL.parse(object.data));
+  const events = root.getAllSubcomponents("vevent");
+  if (
+    events.length !== 1 ||
+    events[0].hasProperty("rrule") ||
+    events[0].hasProperty("recurrence-id")
+  )
+    throw new AppleEventConflictError("Recurring events are not editable");
+  const event = events[0];
+  const summary = event.getFirstProperty("summary");
+  if (!summary) throw Error("Apple event is missing summary");
+  summary.setValue(desired.title);
+  for (const [name, value] of [
+    ["dtstart", desired.starts_at],
+    ["dtend", desired.ends_at],
+  ]) {
+    const property = event.getFirstProperty(name);
+    if (!property) throw Error("Apple event is missing " + name);
+    if (desired.all_day) {
+      property.setValue(ICAL.Time.fromString(value));
+      property.removeParameter("tzid");
+    } else {
+      const currentTime = property.getFirstValue();
+      const utc =
+        !property.getParameter("tzid") && currentTime.zone.tzid === "UTC";
+      property.setValue(ICAL.Time.fromString(value + (utc ? "Z" : ""), property));
+    }
+  }
+  const response = await calendar.update({
+    ...object,
+    data: root.toString() + "\r\n",
+  });
+  if (response.status === 412)
+    throw new AppleEventConflictError("Apple event changed during the edit");
+  if (![200, 201, 204].includes(response.status))
+    throw Error("iCloud update returned HTTP " + response.status);
+}
+
+export function appleEventValues(row) {
+  return {
+    title: row.title,
+    description: row.description ?? null,
+    time_zone: row.time_zone ?? row.zone,
+    all_day: Number(row.all_day ?? row.allDay),
+    starts_at: row.starts_at ?? row.start,
+    ends_at: row.ends_at ?? row.end,
+    rrule: row.rrule ?? row.rule ?? null,
+  };
+}
+
+export function sameAppleEventValues(left, right) {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function importedValues(row) {
+  return appleEventValues({
+    title: row.title,
+    description: row.description,
+    time_zone: row.zone,
+    all_day: row.allDay,
+    starts_at: row.start,
+    ends_at: row.end,
+    rrule: row.rule,
+  });
 }

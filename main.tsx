@@ -2,6 +2,7 @@ import { MakeEvent } from "./MakeEvent";
 import { Assistant, AssistantBoundary } from "./Assistant";
 import { useEvents, DayEvents, type Entry } from "./DayEvents";
 import { CalendarSync } from "./CalendarSync";
+import { EditAppleEvent } from "./EditAppleEvent";
 import { Stickers } from "./Stickers";
 import { Flourish, ThemePicker, currentTheme } from "./themes";
 import { useState, useEffect, useRef } from "react";
@@ -196,6 +197,7 @@ function Board() {
     [size, setSize] = useState(4),
     [full, setFull] = useState(false);
   const [selected, setSelected] = useState<string>();
+  const [editingAppleEvent, setEditingAppleEvent] = useState<number>();
   useEffect(() => setSelected(undefined), [month, overlay, zoom]);
   const state = useBoard();
   useEffect(() => {
@@ -365,7 +367,13 @@ function Board() {
                   : zoom.ratio,
             }}
           >
-            {agenda && <DayEvents entries={agenda} expanded />}
+            {agenda && (
+              <DayEvents
+                entries={agenda}
+                expanded
+                onEdit={setEditingAppleEvent}
+              />
+            )}
             <h2>
               {zoom instanceof Date
                 ? zoom.toLocaleDateString("en-US", {
@@ -395,6 +403,13 @@ function Board() {
             )}
           </div>
         </div>
+      )}
+      {editingAppleEvent !== undefined && (
+        <EditAppleEvent
+          id={editingAppleEvent}
+          close={() => setEditingAppleEvent(undefined)}
+          refresh={refresh}
+        />
       )}
       <Stickers
         key={key(month).slice(0, 7)}

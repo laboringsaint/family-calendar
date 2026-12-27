@@ -20,6 +20,7 @@ IDs are SQLite integers assigned on insert.
 | GET /calendars | List calendars in ID order. |
 | POST /events | Create one event or recurring series. |
 | GET /events?from=2026-03-01&to=2026-04-01&calendar_id=1 | Return overlapping events and candidate series. Both dates are required. Omit calendar_id for all calendars. |
+| GET /events/1 | Return one event, including Apple edit state when applicable. |
 | PATCH /events/1 | Change only the fields supplied. Returns the updated event. |
 
 For example, create a calendar and use its returned ID in the next request.

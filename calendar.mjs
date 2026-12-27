@@ -111,6 +111,9 @@ export function calendarApi(db) {
     "SELECT 1 FROM calendar_imports WHERE calendar_id=?",
   );
   const event = db.prepare("SELECT * FROM events WHERE id=?");
+  const eventEdit = db.prepare(
+    "SELECT state,error,remote_json FROM apple_event_edits WHERE event_id=?",
+  );
   const insert =
     db.prepare(`INSERT INTO events(calendar_id,title,description,source,external_id,time_zone,all_day,starts_at,ends_at,rrule)
     VALUES(?,?,?,?,?,?,?,?,?,?) RETURNING *`);
@@ -187,6 +190,21 @@ export function calendarApi(db) {
             : filtered.all({ ...params, calendar: Number(cal) })
           ).map(serialize),
         );
+      }
+      if (id && req.method === "GET") {
+        const found = event.get(id);
+        requireValue(found, "Event not found", 404);
+        const edit = eventEdit.get(id);
+        return send(200, {
+          ...serialize(found),
+          apple_edit: edit
+            ? {
+                state: edit.state,
+                error: edit.error,
+                remote: edit.remote_json ? JSON.parse(edit.remote_json) : null,
+              }
+            : null,
+        });
       }
       requireValue(
         id ? req.method === "PATCH" : req.method === "POST",

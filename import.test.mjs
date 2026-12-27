@@ -16,9 +16,12 @@ import {
   appleEvents,
   appleTimeZone,
   googleEvents,
+  updateAppleEvent,
 } from "./providers.mjs";
 import { saveSnapshot } from "./import-store.mjs";
 import { syncSelectedCalendars } from "./sync.mjs";
+import { appleEventEdits } from "./apple-event-edits.mjs";
+import { AppleEventConflictError } from "./providers.mjs";
 
 const zone = "America/New_York";
 const calendar = { id: "family", name: "Family", zone };
@@ -146,6 +149,71 @@ test("iCloud CalDAV discovery and event REPORT only issue reads", async () => {
     "2026-03-15T11:00:00",
   );
 });
+test("iCloud event edits use ETags and refuse a precondition failure", async () => {
+  const eventData = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:single
+SUMMARY:Lesson
+DESCRIPTION:Bring book
+DTSTART;TZID=America/New_York:20260301T090000
+DTEND;TZID=America/New_York:20260301T100000
+END:VEVENT
+END:VCALENDAR`.replaceAll("\n", "\r\n");
+  const credentials = { username: "demo", password: "test" };
+  const base = {
+    title: "Lesson",
+    description: "Bring book",
+    time_zone: zone,
+    all_day: 0,
+    starts_at: "2026-03-01T09:00:00",
+    ends_at: "2026-03-01T10:00:00",
+    rrule: null,
+  };
+  const desired = { ...base, title: "Piano lesson" };
+  let rejectWrite = false;
+  let put;
+  const request = async (url, options) => {
+    if (options.method === "PUT") {
+      put = options;
+      return new Response(null, { status: rejectWrite ? 412 : 204 });
+    }
+    if (
+      options.method === "REPORT" &&
+      String(options.body).includes("calendar-multiget")
+    )
+      return new Response(
+        `<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/home/family/event.ics</d:href><d:propstat><d:prop><d:getetag>"v1"</d:getetag><c:calendar-data><![CDATA[${eventData}]]></c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`,
+        { status: 207, headers: { "Content-Type": "application/xml" } },
+      );
+    return mock(url, options);
+  };
+  await updateAppleEvent(
+    credentials,
+    "/home/family/",
+    "single",
+    base,
+    desired,
+    request,
+  );
+  assert.equal(put.headers["If-Match"], '"v1"');
+  assert.match(put.body, /SUMMARY:Piano lesson/);
+  assert.match(put.body, /DESCRIPTION:Bring book/);
+  assert.match(put.body, /UID:single/);
+
+  rejectWrite = true;
+  await assert.rejects(
+    updateAppleEvent(
+      credentials,
+      "/home/family/",
+      "single",
+      base,
+      desired,
+      request,
+    ),
+    AppleEventConflictError,
+  );
+});
 test("iCloud uses the configured zone when the server reports an invalid zone", () => {
   assert.equal(
     appleTimeZone("GMT-0400", "America/New_York"),
@@ -238,6 +306,217 @@ END:VCALENDAR`.replaceAll("\n", "\r\n");
   );
   db.close();
 });
+
+test("Apple event edit outbox survives refresh and clears after remote acknowledgement", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  calendarApi(db);
+  const choice = { ...calendar, provider: "apple", owner_id: "kyla" };
+  const event = {
+    id: "editable",
+    title: "Lesson",
+    description: null,
+    zone,
+    allDay: false,
+    start: "2026-03-01T09:00:00",
+    end: "2026-03-01T10:00:00",
+    rule: null,
+    exceptions: new Map(),
+  };
+  saveSnapshot(db, "apple", choice, [event]);
+  const id = db.prepare("SELECT id FROM events").get().id;
+  let online = false;
+  const writes = [];
+  const editHandler = appleEventEdits(db, {
+    read: (file) =>
+      file === "apple.json"
+        ? { username: "kyla@example.test", password: "not-a-real-secret" }
+        : [choice],
+    write: async (_credentials, remote, uid, base, desired) => {
+      writes.push({ remote, uid, base, desired });
+      if (!online) throw Error("offline");
+    },
+  });
+  const calendarHandler = calendarApi(db);
+  const server = createServer((req, res) =>
+    req.url.startsWith("/api/calendar/apple-events/")
+      ? editHandler(req, res)
+      : calendarHandler(req, res),
+  );
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    db.close();
+  });
+  const origin = "http://127.0.0.1:" + server.address().port;
+  async function post(body, status) {
+    const response = await fetch(`${origin}/api/calendar/apple-events/${id}`, {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        "X-Board-Action": "apple-edit",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+    assert.equal(response.status, status);
+    return response.json();
+  }
+
+  await post(
+    {
+      action: "save",
+      title: "Invalid date",
+      starts_at: "2026-02-31T11:00:00",
+      ends_at: "2026-02-31T12:00:00",
+    },
+    400,
+  );
+  assert.equal(writes.length, 0);
+  const pending = await post(
+    {
+      action: "save",
+      title: "Piano lesson",
+      starts_at: "2026-03-01T11:00:00",
+      ends_at: "2026-03-01T12:00:00",
+    },
+    202,
+  );
+  assert.equal(pending.state, "pending");
+  assert.equal(writes[0].base.title, "Lesson");
+  assert.equal(writes[0].desired.title, "Piano lesson");
+  const eventResponse = await fetch(`${origin}/api/calendar/events/${id}`);
+  const localEvent = await eventResponse.json();
+  assert.equal(localEvent.title, "Piano lesson");
+  assert.equal(localEvent.apple_edit.state, "pending");
+  assert.equal("base_json" in localEvent, false);
+
+  saveSnapshot(db, "apple", choice, [event]);
+  assert.equal(
+    db.prepare("SELECT title FROM events WHERE id=?").get(id).title,
+    "Piano lesson",
+  );
+  online = true;
+  assert.equal((await post({ action: "retry" }, 200)).state, "sent");
+  saveSnapshot(db, "apple", choice, [
+    { ...event, title: "Piano lesson", start: "2026-03-01T11:00:00", end: "2026-03-01T12:00:00" },
+  ]);
+  assert.equal(
+    db.prepare("SELECT count(*) AS count FROM apple_event_edits").get().count,
+    0,
+  );
+});
+
+test("Apple event edit conflicts offer the remote version and recurring events stay read-only", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  calendarApi(db);
+  const choice = { ...calendar, provider: "apple", owner_id: "kyla" };
+  const event = {
+    id: "conflicting",
+    title: "Lesson",
+    description: null,
+    zone,
+    allDay: false,
+    start: "2026-03-01T09:00:00",
+    end: "2026-03-01T10:00:00",
+    rule: null,
+    exceptions: new Map(),
+  };
+  const recurring = {
+    ...event,
+    id: "series",
+    title: "Weekly lesson",
+    rule: "FREQ=WEEKLY",
+  };
+  const removed = { ...event, id: "missing", title: "Removed lesson" };
+  saveSnapshot(db, "apple", choice, [event, recurring, removed]);
+  const ids = Object.fromEntries(
+    db.prepare("SELECT external_id,id FROM events").all().map((row) => [
+      JSON.parse(row.external_id)[1],
+      row.id,
+    ]),
+  );
+  const remote = {
+    title: "Changed in Apple",
+    description: null,
+    time_zone: zone,
+    all_day: 0,
+    starts_at: "2026-03-01T09:00:00",
+    ends_at: "2026-03-01T10:00:00",
+    rrule: null,
+  };
+  let attempts = 0;
+  const editHandler = appleEventEdits(db, {
+    read: (file) =>
+      file === "apple.json"
+        ? { username: "kyla@example.test", password: "not-a-real-secret" }
+        : [choice],
+    write: async (_credentials, _remoteId, uid) => {
+      if (attempts++ === 0)
+        throw new AppleEventConflictError("Changed in Apple", remote);
+      if (uid === "missing")
+        throw new AppleEventConflictError("Apple event no longer exists");
+    },
+  });
+  const server = createServer(editHandler);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    db.close();
+  });
+  const origin = "http://127.0.0.1:" + server.address().port;
+  async function post(id, body) {
+    return fetch(`${origin}/api/calendar/apple-events/${id}`, {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        "X-Board-Action": "apple-edit",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  }
+  const conflictResponse = await post(ids.conflicting, {
+    action: "save",
+    title: "My edit",
+    starts_at: "2026-03-01T11:00:00",
+    ends_at: "2026-03-01T12:00:00",
+  });
+  assert.equal(conflictResponse.status, 409);
+  const conflict = await conflictResponse.json();
+  assert.equal(conflict.state, "conflict");
+  assert.deepEqual(conflict.remote, remote);
+  assert.equal((await post(ids.conflicting, { action: "keep-mine" })).status, 200);
+  assert.equal(attempts, 2);
+
+  const recurringResponse = await post(ids.series, {
+    action: "save",
+    title: "Changed series",
+    starts_at: "2026-03-01T11:00:00",
+    ends_at: "2026-03-01T12:00:00",
+  });
+  assert.equal(recurringResponse.status, 409);
+  assert.match((await recurringResponse.json()).error, /Recurring/);
+  assert.equal(attempts, 2);
+
+  const missingResponse = await post(ids.missing, {
+    action: "save",
+    title: "Edit deleted event",
+    starts_at: "2026-03-01T11:00:00",
+    ends_at: "2026-03-01T12:00:00",
+  });
+  assert.equal(missingResponse.status, 409);
+  assert.equal((await missingResponse.json()).remote, null);
+  assert.equal((await post(ids.missing, { action: "use-apple" })).status, 200);
+  assert.equal(
+    db.prepare("SELECT count(*) AS count FROM events WHERE id=?").get(ids.missing)
+      .count,
+    0,
+  );
+  assert.equal(attempts, 3);
+});
+
 test("sync runner reports per-calendar results and imports successes", async (t) => {
   const configDir = mkdtempSync(join(tmpdir(), "family-calendar-sync-"));
   t.after(() => rmSync(configDir, { recursive: true, force: true }));

@@ -702,6 +702,22 @@ small {
   border-bottom: var(--line);
   padding: 0.65vw 0;
 }
+.day-agenda > div > button {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 2.6vw;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+}
+.day-agenda > div > button:hover,
+.day-agenda > div > button:active {
+  background: transparent;
+}
 .day-agenda span {
   display: block;
   font-size: 1.4vw;

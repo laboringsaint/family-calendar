@@ -172,3 +172,18 @@ UID. A conditional PUT prevents overwriting an existing Apple resource.
 The handwritten_events table records the tile date, stroke revision digest
 and delivery state (pending, sent, synced). Imported snapshots preserve these
 events until the provider returns their UID, then normal reconciliation applies.
+
+## Edit an imported Apple event
+
+In a selected day's agenda, tap an eligible event to edit its title or schedule.
+Only one-off events imported from the selected Apple Family calendar are
+editable; recurring events remain read-only. Edits are saved to SQLite first,
+then sent to the existing Apple resource using its ETag with `If-Match`. This
+preserves the resource UID and other iCalendar properties, and refuses to
+overwrite an event that changed remotely.
+
+If Apple is unavailable, the board keeps the edit pending and offers **Retry
+Apple**. A later sync acknowledges an edit Apple accepted, preserves pending
+local changes, or marks a divergent remote version as a conflict. Choose **Use
+Apple version** to discard the local edit, or **Keep my edit** to apply it on
+top of the displayed Apple version. No edits are sent automatically on sync.

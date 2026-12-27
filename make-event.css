@@ -8,6 +8,57 @@
   max-height: 95vh;
   touch-action: pan-y;
 }
+.apple-edit {
+  width: min(72vw, 900px);
+  max-height: 95vh;
+  font-size: 1.6vw;
+  touch-action: pan-y;
+}
+.apple-edit > div {
+  padding: 1.2vw 2vw 2vw;
+}
+.apple-edit h2 {
+  margin-bottom: 1vw;
+}
+.apple-edit label {
+  display: grid;
+  gap: 0.35vw;
+  margin: 0.7vw 0;
+}
+.apple-edit input {
+  min-height: 3.2vw;
+  border: var(--line);
+  border-radius: 0.6vw;
+  padding: 0.35vw 0.7vw;
+  color: inherit;
+  background: #151918;
+  font: inherit;
+  user-select: text;
+  touch-action: auto;
+}
+.apple-edit p,
+.apple-edit [role="alert"] {
+  margin: 0.5vw 0;
+  color: #ffda80;
+}
+.apple-edit [role="alert"] {
+  color: #ffab97;
+}
+.apple-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5vw;
+  margin: 1vw 0;
+}
+.apple-edit-actions button {
+  border: var(--line);
+  border-radius: 1vw;
+  padding: 0 0.8vw;
+  min-height: 3vw;
+  height: auto;
+  color: #98dfc1;
+  touch-action: manipulation;
+}
 .review * {
   touch-action: pan-y;
 }

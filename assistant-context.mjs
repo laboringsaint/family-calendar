@@ -106,7 +106,9 @@ export function context(
     "SELECT * FROM recurrence_exceptions WHERE event_id=? ORDER BY original_start",
   );
   const rows =
-    db.prepare(`SELECT e.*,c.owner_id FROM events e JOIN calendars c ON e.calendar_id=c.id
+    db.prepare(`SELECT e.*,c.owner_id,
+ EXISTS(SELECT 1 FROM calendar_imports i WHERE i.calendar_id=c.id AND i.provider='apple') AS apple_imported
+ FROM events e JOIN calendars c ON e.calendar_id=c.id
  WHERE (e.starts_at < ? AND (e.ends_at > ? OR e.rrule IS NOT NULL))
  OR e.id IN (SELECT event_id FROM recurrence_exceptions WHERE starts_at < ? AND ends_at > ?) ORDER BY e.id`);
   const upper = date(to + 2 * day),
@@ -137,6 +139,12 @@ export function context(
         continue;
       events.push({
         id: row.rrule ? row.id + ":" + original : String(row.id),
+        event_id: Number(row.id),
+        editable:
+          row.source === "apple" &&
+          !!row.external_id &&
+          !!row.apple_imported &&
+          !row.rrule,
         calendar_id: row.calendar_id,
         title,
         start,
@@ -155,7 +163,7 @@ export function context(
   if (boardStart) {
     // Group in the board zone. Midnight ends and all-day end dates are exclusive.
     const byDate = {};
-    for (const { title, start, end, all_day } of events) {
+    for (const { title, start, end, all_day, event_id, editable } of events) {
       const first = all_day ? start : local(Date.parse(start), timezone);
       const final = all_day
         ? date(wall(end) - day)
@@ -171,7 +179,11 @@ export function context(
           : first.startsWith(key)
             ? first.slice(11, 16)
             : "ongoing";
-        (byDate[key] ??= []).push({ title, time });
+        (byDate[key] ??= []).push({
+          title,
+          time,
+          ...(editable ? { event_id } : {}),
+        });
       }
     }
     for (const entries of Object.values(byDate))

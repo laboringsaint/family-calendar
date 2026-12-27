@@ -1,7 +1,7 @@
 import { reconcileInk } from "./ink";
 import { useEffect, useState } from "react";
 
-export type Entry = { time: string; title: string };
+export type Entry = { time: string; title: string; event_id?: number };
 type Days = Record<string, Entry[]>;
 
 export function useEvents(from: string) {
@@ -51,17 +51,28 @@ function label(time: string) {
 export function DayEvents({
   entries,
   expanded = false,
+  onEdit,
 }: {
   entries: Entry[];
   expanded?: boolean;
+  onEdit?: (id: number) => void;
 }) {
   if (expanded)
     return (
       <div className="day-agenda" role="region" aria-label="Events">
-        {entries.map(({ time, title }, i) => (
-          <div key={i}>
+        {entries.map(({ time, title, event_id }, i) => (
+          <div key={event_id ?? i}>
             <span>{label(time)}</span>
-            {title}
+            {event_id && onEdit ? (
+              <button
+                aria-label={"Edit " + title}
+                onClick={() => onEdit(event_id)}
+              >
+                {title}
+              </button>
+            ) : (
+              title
+            )}
           </div>
         ))}
       </div>

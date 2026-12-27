@@ -1,3 +1,5 @@
+import { appleEventValues, sameAppleEventValues } from "./providers.mjs";
+
 // The network read and parsing finish before the short write transaction.
 export function saveSnapshot(db, provider, calendar, rows) {
   const hasOwnerId = Object.hasOwn(calendar, "owner_id");
@@ -38,7 +40,8 @@ export function saveSnapshot(db, provider, calendar, rows) {
       db
         .prepare(
           `SELECT external_id,id FROM events WHERE calendar_id=? AND source=?
-           AND id NOT IN (SELECT event_id FROM handwritten_events WHERE state != 'synced')`,
+           AND id NOT IN (SELECT event_id FROM handwritten_events WHERE state != 'synced')
+           AND id NOT IN (SELECT event_id FROM apple_event_edits)`,
         )
         .all(calendarId, provider)
         .map((e) => [e.external_id, e.id]),
@@ -60,12 +63,64 @@ export function saveSnapshot(db, provider, calendar, rows) {
     const acknowledge = db.prepare(
       "UPDATE handwritten_events SET state='synced' WHERE event_id=? AND state!='synced'",
     );
+    const edits = new Map(
+      provider === "apple"
+        ? db
+            .prepare(
+              `SELECT e.external_id,a.event_id,a.base_json,a.desired_json,a.state
+               FROM apple_event_edits a JOIN events e ON e.id=a.event_id
+               WHERE e.calendar_id=?`,
+            )
+            .all(calendarId)
+            .map((edit) => [edit.external_id, edit])
+        : [],
+    );
+    const seenEdits = new Set();
+    const updateEdit = db.prepare(
+      "UPDATE apple_event_edits SET state=?,remote_json=?,error=?,updated_at=? WHERE event_id=?",
+    );
+    const clearEdit = db.prepare(
+      "DELETE FROM apple_event_edits WHERE event_id=?",
+    );
     const seen = new Set();
     for (const row of rows) {
       const external = JSON.stringify([id, row.id]);
       if (!row.id || seen.has(external))
         throw Error("Missing or duplicate event ID");
       seen.add(external);
+      const edit = edits.get(external);
+      if (edit) {
+        seenEdits.add(edit.event_id);
+        const remote = appleEventValues({
+          title: row.title,
+          description: row.description,
+          time_zone: row.zone,
+          all_day: row.allDay,
+          starts_at: row.start,
+          ends_at: row.end,
+          rrule: row.rule,
+        });
+        const remoteJson = JSON.stringify(remote);
+        if (sameAppleEventValues(remote, JSON.parse(edit.desired_json))) {
+          clearEdit.run(edit.event_id);
+        } else {
+          const matchesBase = sameAppleEventValues(
+            remote,
+            JSON.parse(edit.base_json),
+          );
+          if (edit.state === "conflict" || !matchesBase) {
+            updateEdit.run(
+              "conflict",
+              remoteJson,
+              "Apple Calendar has a different version of this event.",
+              new Date().toISOString(),
+              edit.event_id,
+            );
+          }
+          previous.delete(external);
+          continue;
+        }
+      }
       const event = upsert.get(
         calendarId,
         provider,
@@ -97,6 +152,17 @@ export function saveSnapshot(db, provider, calendar, rows) {
           x.end,
           x.title,
           x.description,
+        );
+      }
+    }
+    for (const edit of edits.values()) {
+      if (!seenEdits.has(edit.event_id)) {
+        updateEdit.run(
+          "conflict",
+          null,
+          "This event is no longer present in Apple Calendar.",
+          new Date().toISOString(),
+          edit.event_id,
         );
       }
     }

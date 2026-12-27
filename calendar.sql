@@ -68,6 +68,15 @@ CREATE TABLE IF NOT EXISTS handwritten_events (
   ink_revision TEXT NOT NULL,
   state TEXT NOT NULL CHECK (state IN ('pending','sent','synced'))
 ) STRICT;
+CREATE TABLE IF NOT EXISTS apple_event_edits (
+  event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+  base_json TEXT NOT NULL,
+  desired_json TEXT NOT NULL,
+  remote_json TEXT,
+  state TEXT NOT NULL CHECK (state IN ('pending','sent','conflict')),
+  error TEXT,
+  updated_at TEXT NOT NULL
+) STRICT;
 CREATE TABLE IF NOT EXISTS layers(id TEXT PRIMARY KEY, strokes TEXT NOT NULL);
 -- Retain deleted stroke IDs so an offline board cannot restore removed ink.
 CREATE TABLE IF NOT EXISTS event_ink (

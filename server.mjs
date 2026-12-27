@@ -3,6 +3,7 @@ import { assistant, boardEvents } from "./assistant-api.mjs";
 import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { syncSelectedCalendars } from "./sync.mjs";
+import { appleEventEdits } from "./apple-event-edits.mjs";
 import { calendarApi } from "./calendar.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
@@ -23,6 +24,7 @@ const putStickers = db.prepare(
   "INSERT INTO stickers(month,placements) VALUES(?,?) ON CONFLICT(month) DO UPDATE SET placements=excluded.placements",
 );
 const handleCalendar = calendarApi(db);
+const handleAppleEventEdit = appleEventEdits(db);
 const handwriting = handwritingApi(db);
 const put = db.prepare("INSERT OR REPLACE INTO layers VALUES (?,?)");
 createServer(async (req, res) => {
@@ -154,6 +156,8 @@ createServer(async (req, res) => {
       putStickers.run(stickers[1], JSON.stringify(entries));
       return res.writeHead(204).end();
     }
+    if (path.startsWith("/api/calendar/apple-events/"))
+      return await handleAppleEventEdit(req, res);
     if (path.startsWith("/api/calendar/"))
       return await handleCalendar(req, res);
     if (path === "/api" && req.method === "GET") {
