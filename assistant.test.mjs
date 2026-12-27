@@ -24,6 +24,20 @@ function seed(file) {
   return db;
 }
 
+test("board hides only the event linked to a note on that tile", () => {
+  const db = seed(":memory:");
+  db.exec(`INSERT INTO event_ink VALUES('2026-03-08','stroke-a',1);
+    INSERT INTO handwritten_events VALUES(4,'2026-03-08','unlinked','sent');`);
+  const options = { people: [], timezone: "America/New_York", days: 10 };
+  const board = context(db, { ...options, boardStart: "2026-03-01" });
+  assert.deepEqual(board["2026-03-05"].map(e => e.title), ["Break"]);
+  assert.ok(board["2026-03-08"].some(e => e.title === "Call"));
+  assert.ok(!board["2026-03-08"].some(e => e.title === "Break"));
+  const assistant = context(db, options, Date.parse("2026-03-08T12:00:00Z"));
+  assert.ok(assistant.events.some(e => e.title === "Break"));
+  db.close();
+});
+
 test("context filters owners, applies exceptions, preserves local time and stable revisions", () => {
   const db = seed(":memory:");
   const options = {

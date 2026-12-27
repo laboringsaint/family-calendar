@@ -161,6 +161,10 @@ export function context(
     (a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id),
   );
   if (boardStart) {
+    // Only suppress the typed label on the tile carrying this event's note.
+    const linked = db.prepare(
+      "SELECT 1 FROM event_ink WHERE event_id=? AND tile_date=? LIMIT 1",
+    );
     // Group in the board zone. Midnight ends and all-day end dates are exclusive.
     const byDate = {};
     for (const { title, start, end, all_day, event_id, editable } of events) {
@@ -174,6 +178,7 @@ export function context(
         d += day
       ) {
         const key = date(d);
+        if (event_id && linked.get(event_id, key)) continue;
         const time = all_day
           ? ""
           : first.startsWith(key)
