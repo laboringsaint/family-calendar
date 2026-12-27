@@ -49,6 +49,12 @@ try {
     (1,'School break','apple','America/New_York',1,'2026-12-20','2026-12-22',NULL),
     (1,'Piano','apple','America/New_York',0,'2026-11-30T10:00:00','2026-11-30T11:00:00','FREQ=WEEKLY;COUNT=4'),
     (1,'Dinner','apple','UTC',0,'2026-12-22T00:00:00','2026-12-22T05:00:00',NULL);`);
+  // A note created without automatic deletion has a date association only.
+  database.exec(`INSERT INTO events(id,calendar_id,title,source,time_zone,all_day,starts_at,ends_at) VALUES
+    (315,1,'Kyla Day Off','apple','America/New_York',1,'2027-01-15','2027-01-16'),
+    (316,1,'Dentist','apple','America/New_York',1,'2027-01-15','2027-01-16');
+    INSERT INTO handwritten_events VALUES(315,'2027-01-15','legacy','synced');
+    INSERT INTO layers VALUES('2027-01-15','[{"color":"white","width":0.02,"points":[[0.2,0.6],[0.8,0.6]]}]');`);
   database.close();
   const legacy = [
     {
@@ -409,6 +415,17 @@ try {
     await page.locator(".detail").waitFor({ state: "detached" });
     await click("Next month");
     assert.match(await page.locator("h1").innerText(), /January/);
+    const january = page.getByRole("button", { name: "Edit 2027-01-15" });
+    await january.getByText("Dentist").waitFor();
+    assert.doesNotMatch(await january.innerText(), /Kyla Day Off/);
+    await january.dblclick();
+    const agenda = page.locator(".day-agenda");
+    await agenda.getByText("Dentist", { exact: false }).waitFor();
+    assert.doesNotMatch(await agenda.innerText(), /Kyla Day Off/);
+    assert.ok(await page.locator(".detail canvas").evaluate((canvas) =>
+      canvas.getContext("2d").getImageData(canvas.width / 2, canvas.height * 0.6, 1, 1).data[3] > 0
+    ));
+    await click("Done");
     await click("Today");
     await page.waitForFunction(
       () => !Object.keys(localStorage).some((k) => k.startsWith("pending:")),

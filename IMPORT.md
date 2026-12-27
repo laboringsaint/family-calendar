@@ -166,7 +166,9 @@ The X discards the draft. **Done** still saves only handwriting.
 Only title and schedule plus standard calendar metadata go to Apple. By default,
 deleting the event removes just its linked strokes after Apple sync confirms
 the deletion. Uncheck **Remove this note when the event is deleted** to keep
-the note independent. Older events without explicit links leave all ink intact.
+the note when the event is deleted. The board still hides the typed label
+on the original date while that tile has handwriting. Older events without
+explicit stroke links leave all ink intact.
 The event_ink table retains removed stroke IDs with a null event_id to guard
 against delayed board saves. Changing or erasing ink never updates or
 deletes a calendar event. Edit confirmed events in Apple Calendar and sync

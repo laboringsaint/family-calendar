@@ -161,9 +161,16 @@ export function context(
     (a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id),
   );
   if (boardStart) {
-    // Only suppress the typed label on the tile carrying this event's note.
+    // A handwriting draft can be saved without linking strokes for deletion.
+    // Keep its date association for display while the tile still has ink.
     const linked = db.prepare(
-      "SELECT 1 FROM event_ink WHERE event_id=? AND tile_date=? LIMIT 1",
+      `SELECT 1 FROM event_ink WHERE event_id=$id AND tile_date=$date
+       UNION ALL
+       SELECT 1 FROM handwritten_events h JOIN layers l ON l.id=h.tile_date
+       WHERE h.event_id=$id AND h.tile_date=$date
+         AND EXISTS (SELECT 1 FROM json_each(l.strokes) s
+                     WHERE json_extract(s.value,'$.color') <> '')
+       LIMIT 1`,
     );
     // Group in the board zone. Midnight ends and all-day end dates are exclusive.
     const byDate = {};
@@ -178,7 +185,7 @@ export function context(
         d += day
       ) {
         const key = date(d);
-        if (event_id && linked.get(event_id, key)) continue;
+        if (event_id && linked.get({ $id: event_id, $date: key })) continue;
         const time = all_day
           ? ""
           : first.startsWith(key)
