@@ -143,6 +143,13 @@ account and offers selected, imported Apple calendars owned by kyla or shared
 (owner_id omitted, null, family or household). Confirm the account has write
 access. Anyone at the board can create events in these destinations.
 
+For an existing Apple event, double-tap the date, tap **Make event** and
+draw a box around the note. Choose the existing event and tap **Link note**.
+The picker lists unlinked, nonrecurring events starting on that date in
+configured Apple calendars eligible for handwriting. This local link hides
+the typed entry on the tile without creating or editing an Apple event.
+Deleting the event removes the selected strokes after sync.
+
 Double-tap a date and write as many notes as you like. Tap **Make event**,
 drag a box around one complete note, then tap **Review note**. Draw a new
 box to adjust the selection before reviewing. Already linked strokes appear

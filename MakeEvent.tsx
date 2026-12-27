@@ -129,6 +129,10 @@ function Review({ date, refresh, close }: Props & { close: () => void }) {
     calendar_id: number;
   }>();
   const [ink] = useState(() => noteInk(date));
+  const [existing, setExisting] = useState<
+    (Pending & { name: string; starts_at: string })[]
+  >([]);
+  const [match, setMatch] = useState("");
   const [linked, setLinked] = useState<Set<string>>();
   const [selection, select] = useState<Stroke[]>([]);
   const [link, setLink] = useState(true);
@@ -138,7 +142,8 @@ function Review({ date, refresh, close }: Props & { close: () => void }) {
     modal.current!.showModal();
     const abort = new AbortController();
     call(date, "options", {}, abort.signal)
-      .then(({ calendars, pending, linked }) => {
+      .then(({ calendars, pending, linked, existing }) => {
+        setExisting(existing ?? []);
         setLinked(new Set(linked));
         setTargets(calendars);
         setPending(pending);
@@ -165,6 +170,22 @@ function Review({ date, refresh, close }: Props & { close: () => void }) {
       .finally(() => setReading(false));
     return () => abort.abort();
   }, [date, preview]);
+  async function linkExisting() {
+    const event = existing.find((e) => String(e.id) === match);
+    if (!event || saving) return;
+    setSaving(true);
+    try {
+      await call(date, "link", {
+        ...event,
+        stroke_ids: selection.filter((s) => s.color).map((s) => s.id),
+      });
+      refresh();
+      close();
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Try again.");
+      setSaving(false);
+    }
+  }
   async function save(retry?: { id: number; calendar_id: number }) {
     if (saving) return;
     reader.current?.abort();
@@ -238,11 +259,41 @@ function Review({ date, refresh, close }: Props & { close: () => void }) {
           <div>
             {linked && <NotePicker ink={ink} linked={linked} select={select} />}
             <button
-              disabled={saving || !selection.some((s) => s.color)}
+              disabled={saving || !!match || !selection.some((s) => s.color)}
               onClick={() => setPreview(picture(selection))}
             >
               Review note
             </button>
+            {existing.length > 0 && (
+              <div>
+                <select
+                  aria-label="Existing Apple event"
+                  value={match}
+                  disabled={saving}
+                  onChange={(e) => setMatch(e.target.value)}
+                >
+                  <option value="">Choose an existing Apple event</option>
+                  {existing.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.title} · {e.starts_at.slice(11, 16) || "All day"} ·{" "}
+                      {e.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  disabled={saving || !match || !selection.some((s) => s.color)}
+                  onClick={linkExisting}
+                >
+                  Link note
+                </button>
+                {match && (
+                  <div>
+                    Only the note will show. Deleting the event will remove this
+                    note.
+                  </div>
+                )}
+              </div>
+            )}
             {pending.map((p) => (
               <button key={p.id} disabled={saving} onClick={() => save(p)}>
                 Retry Apple · {p.title}

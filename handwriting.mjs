@@ -119,6 +119,31 @@ export function handwritingApi(
     }
   }
   const ink = db.prepare("SELECT strokes FROM layers WHERE id=?");
+  const candidates =
+    db.prepare(`SELECT e.id,e.title,e.calendar_id,e.starts_at,c.name
+    FROM events e JOIN calendars c ON c.id=e.calendar_id
+    WHERE e.source='apple' AND e.rrule IS NULL AND e.starts_at>=? AND e.starts_at<date(?,'+1 day')
+    AND NOT EXISTS (SELECT 1 FROM event_ink i WHERE i.event_id=e.id)
+    ORDER BY e.starts_at,e.title`);
+  const stale =
+    "Handwriting is unsaved or already linked. Reopen Make event and try again.";
+  function canLink(date, ids) {
+    const available = new Set(
+      JSON.parse(ink.get(date)?.strokes ?? "[]")
+        .filter((s) => s.color)
+        .map((s) => s.id),
+    );
+    const claimed = db.prepare(
+      "SELECT 1 FROM event_ink WHERE tile_date=? AND stroke_id=?",
+    );
+    return ids.every((id) => available.has(id) && !claimed.get(date, id));
+  }
+  function attach(date, ids, eventId) {
+    const insert = db.prepare(
+      "INSERT INTO event_ink(tile_date,stroke_id,event_id) VALUES(?,?,?)",
+    );
+    for (const id of ids) insert.run(date, id, eventId);
+  }
   const jobs = db.prepare(
     `SELECT e.*,h.state FROM events e JOIN handwritten_events h ON h.event_id=e.id WHERE h.tile_date=?`,
   );
@@ -181,6 +206,10 @@ export function handwritingApi(
       }
     }
     const calendars = targets();
+    const existing = () =>
+      candidates
+        .all(date, date)
+        .filter((e) => calendars.some((c) => c.id === e.calendar_id));
     if (action === "options")
       return send(200, {
         calendars: calendars.map(({ id, name, time_zone }) => ({
@@ -188,6 +217,7 @@ export function handwritingApi(
           name,
           time_zone,
         })),
+        existing: existing(),
         linked: db
           .prepare("SELECT stroke_id FROM event_ink WHERE tile_date=?")
           .all(date)
@@ -197,6 +227,42 @@ export function handwritingApi(
           .filter((r) => r.state === "pending")
           .map(({ id, title, calendar_id }) => ({ id, title, calendar_id })),
       });
+    const ids = body.stroke_ids;
+
+    if (
+      (action === "save" || action === "link") &&
+      (!Array.isArray(ids) ||
+        !ids.length ||
+        ids.some((id) => typeof id !== "string" || !id) ||
+        new Set(ids).size !== ids.length ||
+        (action === "save" && typeof body.link !== "boolean"))
+    )
+      return fail(400, "Select one handwritten note.");
+    if (action === "link") {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const event = existing().find(
+          (e) =>
+            e.id === body.id &&
+            e.title === body.title &&
+            e.starts_at === body.starts_at &&
+            e.calendar_id === body.calendar_id,
+        );
+        if (!event || !canLink(date, ids)) {
+          db.exec("ROLLBACK");
+          return fail(
+            409,
+            event ? stale : "Event changed. Reopen Make event and try again.",
+          );
+        }
+        attach(date, ids, event.id);
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+      return send(200, { linked: true });
+    }
     const target = calendars.find((c) => c.id === body.calendar_id);
     if (!target)
       return fail(400, "Select an imported Apple calendar for Kyla.");
@@ -233,15 +299,6 @@ export function handwritingApi(
           return fail(400, "Check the time zone and daylight saving time.");
         }
       }
-      const ids = body.stroke_ids;
-      if (
-        !Array.isArray(ids) ||
-        !ids.length ||
-        ids.some((id) => typeof id !== "string" || !id) ||
-        new Set(ids).size !== ids.length ||
-        typeof body.link !== "boolean"
-      )
-        return fail(400, "Select one handwritten note.");
       const revision = digest(JSON.stringify([ids.slice().sort(), body.link]));
       const uid =
         "board-" +
@@ -253,20 +310,9 @@ export function handwritingApi(
       try {
         event = jobs.all(date).find((e) => e.external_id === external);
         if (!event) {
-          const available = new Set(
-            JSON.parse(ink.get(date)?.strokes ?? "[]")
-              .filter((s) => s.color)
-              .map((s) => s.id),
-          );
-          const claimed = db.prepare(
-            "SELECT 1 FROM event_ink WHERE tile_date=? AND stroke_id=?",
-          );
-          if (ids.some((id) => !available.has(id) || claimed.get(date, id))) {
+          if (!canLink(date, ids)) {
             db.exec("ROLLBACK");
-            return fail(
-              409,
-              "Handwriting is unsaved or already linked. Reopen Make event and try again.",
-            );
+            return fail(409, stale);
           }
           event = db
             .prepare(
@@ -284,12 +330,7 @@ export function handwritingApi(
           db.prepare(
             "INSERT INTO handwritten_events VALUES(?,?,?,'pending')",
           ).run(event.id, date, revision);
-          if (body.link) {
-            const attach = db.prepare(
-              "INSERT INTO event_ink(tile_date,stroke_id,event_id) VALUES(?,?,?)",
-            );
-            for (const id of ids) attach.run(date, id, event.id);
-          }
+          if (body.link) attach(date, ids, event.id);
         }
         db.exec("COMMIT");
       } catch (error) {

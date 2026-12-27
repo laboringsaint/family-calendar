@@ -1,3 +1,4 @@
+import { context } from "./assistant-context.mjs";
 import { handwritingApi, recognize } from "./handwriting.mjs";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -399,7 +400,12 @@ test("Apple event edit outbox survives refresh and clears after remote acknowled
   online = true;
   assert.equal((await post({ action: "retry" }, 200)).state, "sent");
   saveSnapshot(db, "apple", choice, [
-    { ...event, title: "Piano lesson", start: "2026-03-01T11:00:00", end: "2026-03-01T12:00:00" },
+    {
+      ...event,
+      title: "Piano lesson",
+      start: "2026-03-01T11:00:00",
+      end: "2026-03-01T12:00:00",
+    },
   ]);
   assert.equal(
     db.prepare("SELECT count(*) AS count FROM apple_event_edits").get().count,
@@ -431,10 +437,10 @@ test("Apple event edit conflicts offer the remote version and recurring events s
   const removed = { ...event, id: "missing", title: "Removed lesson" };
   saveSnapshot(db, "apple", choice, [event, recurring, removed]);
   const ids = Object.fromEntries(
-    db.prepare("SELECT external_id,id FROM events").all().map((row) => [
-      JSON.parse(row.external_id)[1],
-      row.id,
-    ]),
+    db
+      .prepare("SELECT external_id,id FROM events")
+      .all()
+      .map((row) => [JSON.parse(row.external_id)[1], row.id]),
   );
   const remote = {
     title: "Changed in Apple",
@@ -487,7 +493,10 @@ test("Apple event edit conflicts offer the remote version and recurring events s
   const conflict = await conflictResponse.json();
   assert.equal(conflict.state, "conflict");
   assert.deepEqual(conflict.remote, remote);
-  assert.equal((await post(ids.conflicting, { action: "keep-mine" })).status, 200);
+  assert.equal(
+    (await post(ids.conflicting, { action: "keep-mine" })).status,
+    200,
+  );
   assert.equal(attempts, 2);
 
   const recurringResponse = await post(ids.series, {
@@ -510,8 +519,9 @@ test("Apple event edit conflicts offer the remote version and recurring events s
   assert.equal((await missingResponse.json()).remote, null);
   assert.equal((await post(ids.missing, { action: "use-apple" })).status, 200);
   assert.equal(
-    db.prepare("SELECT count(*) AS count FROM events WHERE id=?").get(ids.missing)
-      .count,
+    db
+      .prepare("SELECT count(*) AS count FROM events WHERE id=?")
+      .get(ids.missing).count,
     0,
   );
   assert.equal(attempts, 3);
@@ -769,6 +779,24 @@ test("confirmed ink survives offline, retries with create-only CalDAV and reconc
   assert.deepEqual(remaining(), ["b", "c"]);
   db.exec("DELETE FROM events");
   assert.deepEqual(remaining(), ["c"]);
+  db.exec(`INSERT INTO events(calendar_id,title,source,external_id,time_zone,all_day,starts_at,ends_at)
+    VALUES(1,'Day off','apple','existing','UTC',1,'2026-12-27','2026-12-28')`);
+  const board = () =>
+    context(db, { people: [], timezone: "UTC", days: 1, boardStart: date });
+  assert.equal(board()[date][0].title, "Day off");
+  const { existing } = await post({ action: "options" });
+  const link = { action: "link", ...existing[0], stroke_ids: ["c"] };
+  const count = writes.length;
+  await post({ ...link, date: "2026-12-28" }, 409);
+  await post({ ...link, title: "Changed" }, 409);
+  await post(link);
+  await post(link, 409);
+  assert.equal(writes.length, count);
+  assert.deepEqual(board(), {});
+  assert.deepEqual(remaining(), ["c"]);
+  assert.equal(db.prepare("SELECT count(*) n FROM events").get().n, 1);
+  db.exec("DELETE FROM events");
+  assert.deepEqual(remaining(), []);
   assert.match(writes[2].body, /DTEND;VALUE=DATE:20261228/);
   assert.equal(db.prepare("SELECT count(*) n FROM layers").get().n, 1);
 });
