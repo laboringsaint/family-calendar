@@ -41,6 +41,7 @@ export async function checkStickers(page, width) {
         "Kaylyn",
         "Kami",
         "Amelia",
+        "Gia",
         "Angel",
       ])
         assert.equal(

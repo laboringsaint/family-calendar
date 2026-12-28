@@ -235,6 +235,102 @@ export function Portrait({ name }: { name: keyof typeof styles }) {
   );
 }
 
+export function Gia() {
+  const skin = "#aa603d";
+  return (
+    <g transform="rotate(-4 40 40)">
+      <path
+        fill="#201821"
+        strokeWidth="3.6"
+        d="M13 37C10 19 21 5 39 6Q65 4 67 36Q73 42 69 48Q76 55 71 60Q75 69 66 69Q62 76 51 69Q39 79 28 69Q17 75 14 69Q4 69 9 60Q4 55 10 48Q6 42 13 37Z"
+      />
+      <g stroke="none">
+        <path
+          fill={skin}
+          d="M18 38C9 33 9 51 19 51C21 60 31 71 40 71S59 60 61 51C71 51 71 33 62 38Q62 17 40 12Q18 17 18 38"
+        />
+        <path
+          fill="#d98551"
+          opacity=".4"
+          d="M23 33Q25 19 40 15Q55 19 56 33Q40 25 23 33"
+        />
+        {[-1, 1].map((side) => (
+          <g key={side} transform={`translate(40 0) scale(${side} 1)`}>
+            <path fill="#45232a" d="M4 33Q12 27 18 34Q12 31 5 35Z" />
+            <ellipse
+              cx="13"
+              cy="46"
+              rx="5.5"
+              ry="3"
+              fill="#ec8866"
+              opacity=".55"
+            />
+            <path
+              fill="none"
+              stroke="#76382b"
+              strokeWidth="1.4"
+              d="M11 50q4 2 3 6"
+            />
+            <ellipse
+              cx="25"
+              cy="52"
+              rx="1.8"
+              ry="3"
+              fill="none"
+              stroke={gold}
+              strokeWidth="1.8"
+            />
+            <path
+              stroke="#503947"
+              fill="none"
+              strokeWidth="2"
+              d="M4 9Q21 10 24 29M11 10Q24 12 26 31M28 49q-3 6 0 10t-1 7M24 56q-3 4 0 10"
+            />
+          </g>
+        ))}
+        <g className="blink">
+          {[-1, 1].map((side) => (
+            <g key={side} transform={`translate(40 0) scale(${side} 1)`}>
+              <path fill="#fff3df" d="M4 41Q9 34 16 39Q11 45 4 41" />
+              <circle cx="10" cy="40" r="3.25" fill="#30191d" />
+              <circle cx="9" cy="38.8" r="1.15" fill="white" />
+              <path fill={dark} d="M4 41Q7 35 14 38L17 37L15 40Q10 37 4 41" />
+            </g>
+          ))}
+        </g>
+        <path
+          fill="#713429"
+          d="M35 47Q36 46 38 47Q40 48 42 47Q44 46 45 47Q40 51 35 47"
+        />
+        <path fill="#e79a68" d="M38 45Q40 42 42 45Z" />
+        <path fill="#59202a" d="M26 52Q39 55 54 51C51 65 30 66 26 52" />
+        <path fill="#fff5dd" d="M29 53Q40 55 51 52Q50 59 40 59Q31 59 29 53" />
+        <path fill="#e37676" d="M28 56Q40 65 52 55Q40 70 28 56" />
+        {[-1, 1].map((side) => (
+          <g
+            key={side}
+            transform={`translate(40 0) scale(${side} 1)`}
+            fill="none"
+          >
+            <path
+              stroke={dark}
+              strokeWidth="3.6"
+              d="M6 10Q19 14 20 33T19 50Q16 54 20 57T19 63"
+            />
+            <path
+              stroke="#674853"
+              strokeWidth="2"
+              strokeDasharray="1 3.5"
+              d="M6 10Q19 14 20 33T19 50Q16 54 20 57"
+            />
+            <path stroke={dark} strokeWidth="1.5" d="M19 62q-3 2 0 4t-2 3" />
+          </g>
+        ))}
+      </g>
+    </g>
+  );
+}
+
 export function Isaac() {
   return (
     <>

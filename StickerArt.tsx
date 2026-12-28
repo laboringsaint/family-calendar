@@ -1,4 +1,4 @@
-import { Angel, Isaac, Portrait } from "./FamilyHeads";
+import { Angel, Gia, Isaac, Portrait } from "./FamilyHeads";
 import { memo } from "react";
 const cream = "#fff3d9",
   pink = "#ff94b6",
@@ -657,6 +657,7 @@ export const sets = {
     Kaylyn: () => <Portrait name="Kaylyn" />,
     Kami: () => <Portrait name="Kami" />,
     Amelia: () => <Portrait name="Amelia" />,
+    Gia,
     Angel,
   },
   "Big days": {
