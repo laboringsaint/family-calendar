@@ -124,9 +124,11 @@ function TileButton({
       }}
     >
       {date && (
-        <span className={`day-number ${className}`}>{date.getDate()}</span>
+        <span className="tile-content">
+          <span className={`day-number ${className}`}>{date.getDate()}</span>
+          {events && <DayEvents entries={events} />}
+        </span>
       )}
-      {events && <DayEvents entries={events} />}
       {selected && <strong>Tap to edit</strong>}
     </button>
   );

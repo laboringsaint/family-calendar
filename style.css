@@ -660,23 +660,43 @@ small {
   font-size: 1.3vw;
 }
 
-.day-events {
+.tile-content {
   position: absolute;
-  inset: 3% 4% auto;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent) transparent;
+  touch-action: pan-y;
+}
+.day-events {
+  display: flow-root;
+  padding: 3% 4%;
   text-align: left;
   font: 10.4cqw/1.12 "Patrick Hand";
+  overflow-wrap: anywhere;
   color: var(--upcoming, #98dfc1);
   pointer-events: none;
   text-shadow: 0 1px 3px #151918;
 }
+/* Wrap the first lines around the handwritten date, then use the full tile. */
+.day-events::before {
+  content: "";
+  float: right;
+  width: 27cqw;
+  height: 26cqw;
+}
+.birthday + .day-events::before {
+  width: 49cqw;
+}
 .day-events > span {
   display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
-.day-events > span:nth-child(-n + 2) {
-  width: 72%;
+.day-events > span + span {
+  margin-top: 2cqw;
+}
+.day-events em {
+  white-space: nowrap;
 }
 .day-events em,
 .day-agenda span {

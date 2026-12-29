@@ -79,13 +79,12 @@ export function DayEvents({
     );
   return (
     <span className="day-events">
-      {entries.slice(0, 2).map(({ time, title }, i) => (
+      {entries.map(({ time, title }, i) => (
         <span key={i}>
-          {time && <em>{label(time).replace(":00", "")} </em>}
+          <em>{label(time)}</em>{" "}
           {title}
         </span>
       ))}
-      {entries.length > 2 && <span>+{entries.length - 2} more</span>}
     </span>
   );
 }

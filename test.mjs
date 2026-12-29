@@ -48,6 +48,10 @@ try {
     INSERT INTO events(calendar_id,title,source,time_zone,all_day,starts_at,ends_at,rrule) VALUES
     (1,'School break','apple','America/New_York',1,'2026-12-20','2026-12-22',NULL),
     (1,'Piano','apple','America/New_York',0,'2026-11-30T10:00:00','2026-11-30T11:00:00','FREQ=WEEKLY;COUNT=4'),
+    (1,'Dental appointment with Dr. Freeman','apple','America/New_York',0,'2026-12-23T14:15:00','2026-12-23T15:00:00',NULL),
+    (1,'Morning rehearsal at the community center','apple','America/New_York',0,'2026-12-24T08:00:00','2026-12-24T09:00:00',NULL),
+    (1,'Lunch with Grandma and Grandpa downtown','apple','America/New_York',0,'2026-12-24T12:30:00','2026-12-24T14:00:00',NULL),
+    (1,'Evening concert at school','apple','America/New_York',0,'2026-12-24T19:30:00','2026-12-24T21:00:00',NULL),
     (1,'Dinner','apple','UTC',0,'2026-12-22T00:00:00','2026-12-22T05:00:00',NULL);`);
   // A note created without automatic deletion has a date association only.
   database.exec(`INSERT INTO events(id,calendar_id,title,source,time_zone,all_day,starts_at,ends_at) VALUES
@@ -182,7 +186,64 @@ try {
     const tile = page.getByRole("button", { name: "Edit " + id });
     // Click-only devices and changing selection without opening another date.
     const clickOnly = (button) => button.dispatchEvent("click", { detail: 1 });
-    await tile.getByText("+1 more").waitFor();
+    await tile.getByText("7:00pm").waitFor();
+    assert.match(await tile.innerText(), /All day/);
+    assert.match(await tile.innerText(), /10:00am/);
+    const longTile = page.getByRole("button", { name: "Edit 2026-12-23" });
+    await longTile.getByText("2:15pm").waitFor();
+    assert.match(
+      await longTile.innerText(),
+      /Dental appointment with Dr. Freeman/,
+    );
+    assert.ok(
+      await longTile
+        .locator(".tile-content")
+        .evaluate(
+          (el) =>
+            el.scrollWidth <= el.clientWidth &&
+            el.scrollHeight <= el.clientHeight &&
+            el.querySelector(".day-events > span").clientHeight >
+              2 *
+                parseFloat(
+                  getComputedStyle(el.querySelector(".day-events")).lineHeight,
+                ),
+        ),
+    );
+    await longTile.screenshot({ path: "/tmp/typed-tile-" + width + ".png" });
+    const busy = page.getByRole("button", { name: "Edit 2026-12-24" });
+    const area = await busy.boundingBox();
+    const swipe = await page.context().newCDPSession(page);
+    for (const fraction of [0.92, 0.68, 0.42, 0.08, 0]) {
+      await swipe.send("Input.dispatchTouchEvent", {
+        type: !fraction
+          ? "touchEnd"
+          : fraction === 0.92
+            ? "touchStart"
+            : "touchMove",
+        touchPoints: fraction
+          ? [
+              {
+                x: area.x + area.width / 2,
+                y: area.y + area.height * fraction,
+                id: 1,
+              },
+            ]
+          : [],
+      });
+    }
+    await swipe.detach();
+    await page.waitForFunction(() => {
+      const list = document.querySelector(
+        '[aria-label="Edit 2026-12-24"] .tile-content',
+      );
+      return (
+        list.scrollTop > 0 &&
+        list.scrollTop + list.clientHeight >= list.scrollHeight - 1
+      );
+    });
+    assert.match(await busy.innerText(), /Evening concert at school/);
+    assert.equal(await busy.getAttribute("aria-pressed"), "false");
+    assert.equal(await page.locator(".detail").count(), 0);
     assert.match(await tile.innerText(), /School break/);
     assert.match(await tile.innerText(), /Piano/);
     assert.equal(
