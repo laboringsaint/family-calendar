@@ -454,6 +454,23 @@ try {
     const session = await page.context().newCDPSession(page);
     await tile.dblclick();
     const { x, y } = await page.locator(".detail canvas").boundingBox();
+    // Stationary taps can repeat for minutes on the infrared frame.
+    for (let i = 0; i < 3; i++) {
+      await page.clock.fastForward(59_000);
+      await page.touchscreen.tap(x + 80, y + 80);
+    }
+    await page.clock.fastForward(4_000);
+    await page.locator(".detail").waitFor({ state: "detached" });
+    await tile.tap();
+    await tile.tap();
+    assert.equal(await page.locator(".detail").count(), 0);
+    await page.clock.fastForward(2_100);
+    await tile.tap();
+    await page.clock.fastForward(2_000);
+    await tile.tap();
+    assert.equal(await page.locator(".detail").count(), 0);
+    await tile.tap();
+    await page.locator(".detail").waitFor();
     await page.clock.fastForward(120_000);
     for (const type of ["touchStart", "touchMove", "touchEnd"]) {
       await session.send("Input.dispatchTouchEvent", {
@@ -492,7 +509,7 @@ try {
       () => !Object.keys(localStorage).some((k) => k.startsWith("pending:")),
     );
     const before = await data();
-    assert.equal(before[id].length, count + 4);
+    assert.equal(before[id].length, count + 7);
     for (const stroke of before[id].slice(-2)) {
       assert.ok(stroke.points.length >= 2);
       assert.ok(stroke.points.at(-1)[1] > stroke.points[0][1]);

@@ -150,12 +150,14 @@ export function Ink({
   size,
   disabled = false,
   scale = 1,
+  onWriting,
 }: {
   id: string;
   color: string;
   size: number;
   disabled?: boolean;
   scale?: number;
+  onWriting?: () => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
@@ -204,6 +206,13 @@ export function Ink({
         +((p.clientX - r.left) / r.width).toFixed(5),
         +((p.clientY - r.top) / r.height).toFixed(5),
       ]);
+    }
+    // Both touch and pointer streams reach here. Ignore taps and sensor jitter.
+    if (onWriting && !first) {
+      const [x, y] = s.points[0];
+      const [u, v] = s.points[s.points.length - 1];
+      if (Math.hypot((u - x) * r.width, (v - y) * r.height) >= 6)
+        onWriting();
     }
     paint(c, s, start);
   }

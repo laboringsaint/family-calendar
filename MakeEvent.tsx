@@ -215,6 +215,7 @@ function Review({ date, refresh, close }: Props & { close: () => void }) {
     <dialog
       ref={modal}
       className="themes review"
+      data-protected={saving || (preview && !result) ? "" : undefined}
       aria-label="Review handwritten event"
       onKeyDown={(e) => e.stopPropagation()}
       onCancel={(e) => {

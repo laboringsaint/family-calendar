@@ -201,35 +201,47 @@ function Board() {
   const [selected, setSelected] = useState<string>();
   const [editingAppleEvent, setEditingAppleEvent] = useState<number>();
   useEffect(() => setSelected(undefined), [month, overlay, zoom]);
+  const lastWriting = useRef(0);
+  const timedOut = useRef<{ id: string; until: number } | null>(null);
+  function tapDate(date: Date) {
+    const id = key(date);
+    const previous = timedOut.current;
+    if (previous?.id === id && performance.now() < previous.until) {
+      // A continuing burst of taps must stop before it can reopen this date.
+      previous.until = performance.now() + 2000;
+      return;
+    }
+    if (selected === id) setZoom(date);
+    else setSelected(id);
+  }
   useEffect(() => {
-    if (!(zoom instanceof Date)) return;
+    if (!selected || !/^\d{4}-/.test(selected)) return;
+    const timer = window.setTimeout(() => setSelected(undefined), 1500);
+    return () => clearTimeout(timer);
+  }, [selected]);
+  useEffect(() => {
+    if (!(zoom instanceof Date) || editingAppleEvent !== undefined) return;
+    const id = key(zoom);
+    const idle = 3 * 60_000;
+    lastWriting.current = performance.now();
     let timer: number;
-    function resetIdleTimer() {
-      clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        // Leave an unsaved event draft or an Apple upload alone.
-        if (document.querySelector("dialog.review[open]")) resetIdleTimer();
-        else setZoom(undefined);
-      }, 3 * 60_000);
-    }
-    function activity(event: Event) {
-      if (event instanceof PointerEvent && event.type === "pointermove" && !event.buttons)
+    function checkIdle() {
+      const remaining = lastWriting.current + idle - performance.now();
+      if (remaining > 0) {
+        timer = window.setTimeout(checkIdle, Math.ceil(remaining));
         return;
-      resetIdleTimer();
+      }
+      // Keep a draft or upload safe, but allow an empty note picker to expire.
+      if (document.querySelector("dialog.review[open][data-protected]")) {
+        timer = window.setTimeout(checkIdle, idle);
+        return;
+      }
+      timedOut.current = { id, until: performance.now() + 2000 };
+      setZoom(undefined);
     }
-    // Capture toolbar actions and both input streams supported by Ink.
-    const inputs = [
-      "pointerdown", "pointermove", "pointerup",
-      "touchstart", "touchmove", "touchend", "keydown", "click",
-    ];
-    resetIdleTimer();
-    for (const input of inputs)
-      window.addEventListener(input, activity, { capture: true, passive: true });
-    return () => {
-      clearTimeout(timer);
-      for (const input of inputs) window.removeEventListener(input, activity, true);
-    };
-  }, [zoom]);
+    timer = window.setTimeout(checkIdle, idle);
+    return () => clearTimeout(timer);
+  }, [zoom, editingAppleEvent]);
   const state = useBoard();
   useEffect(() => {
     const timer = setInterval(() => {
@@ -330,9 +342,7 @@ function Board() {
                     events={events[id]}
                     disabled={overlay}
                     selected={selected === id}
-                    select={() =>
-                      selected === id ? setZoom(d) : setSelected(id)
-                    }
+                    select={() => tapDate(d)}
                     open={() => setZoom(d)}
                     className={dateStyle(d)}
                   />
@@ -422,6 +432,7 @@ function Board() {
             <Ink
               id={zoom instanceof Date ? key(zoom) : zoom.id}
               {...ink}
+              onWriting={() => { lastWriting.current = performance.now(); }}
               scale={2}
             />
             {zoom instanceof Date && (
